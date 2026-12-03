@@ -37,20 +37,10 @@ function hash(text: string) {
   return h >>> 0;
 }
 
-const BARS = 56;
 const VIEW_W = 560;
 const VIEW_H = 80;
 
-export function CoverBand({
-  seed,
-  category,
-  className,
-}: {
-  seed: string;
-  category: PostFrontmatter["category"];
-  className?: string;
-}) {
-  const tone = tones[category];
+function hatch(seed: string) {
   let state = hash(seed);
   const next = () => {
     // xorshift32 sobre o hash: sequência determinística a partir do slug
@@ -75,6 +65,20 @@ export function CoverBand({
     });
     cursor += 5 + r * 16;
   }
+  return { dx, strokes };
+}
+
+export function CoverBand({
+  seed,
+  category,
+  className,
+}: {
+  seed: string;
+  category: PostFrontmatter["category"];
+  className?: string;
+}) {
+  const tone = tones[category];
+  const { dx, strokes } = hatch(seed);
 
   return (
     <div
