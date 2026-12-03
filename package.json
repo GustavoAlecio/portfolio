@@ -11,6 +11,7 @@
     "check": "tsc --noEmit && npm run lint && npm run check:hans"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "gray-matter": "^4.0.3",
     "next": "^16.5.0",
     "next-intl": "^4.13.6",
