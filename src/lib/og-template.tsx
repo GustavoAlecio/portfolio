@@ -17,11 +17,13 @@ export function ogTemplate({
   eyebrow,
   footer,
   tone = "infra",
+  cjk = false,
 }: {
   title: string;
   eyebrow?: string;
   footer: string;
   tone?: keyof typeof TONE;
+  cjk?: boolean;
 }): ReactElement {
   const accent = TONE[tone];
 
@@ -46,9 +48,11 @@ export function ogTemplate({
           <div
             style={{
               display: "flex",
+              fontFamily: "label",
               fontSize: 24,
-              letterSpacing: "0.16em",
-              textTransform: "uppercase",
+              // caixa alta é no-op em CJK e o tracking largo desmonta o hanzi
+              letterSpacing: cjk ? "0.05em" : "0.14em",
+              textTransform: cjk ? "none" : "uppercase",
               color: accent,
               marginBottom: 28,
             }}
@@ -59,9 +63,10 @@ export function ogTemplate({
         <div
           style={{
             display: "flex",
+            fontFamily: "display",
             fontSize: title.length > 62 ? 62 : 76,
-            lineHeight: 1.12,
-            letterSpacing: "-0.03em",
+            lineHeight: cjk ? 1.4 : 1.08,
+            letterSpacing: cjk ? 0 : "-0.035em",
             fontWeight: 700,
             color: "#18181b",
           }}
@@ -81,7 +86,14 @@ export function ogTemplate({
             marginRight: 16,
           }}
         />
-        <div style={{ display: "flex", fontSize: 26, color: "#52525b" }}>
+        <div
+          style={{
+            display: "flex",
+            fontFamily: "body",
+            fontSize: 26,
+            color: "#52525b",
+          }}
+        >
           {footer}
         </div>
       </div>
