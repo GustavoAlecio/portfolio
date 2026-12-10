@@ -22,10 +22,10 @@ export function PostCard({ post }: { post: Post }) {
       />
       <div className="grid content-start gap-[14px] p-6">
         <div className="flex flex-wrap items-center gap-[10px]">
-          <Pill tone={categoryTone[data.category] ?? "neutral"} caps>
+          <Pill tone={categoryTone[data.category] ?? "neutral"}>
             {t(`blog.categories.${data.category}`)}
           </Pill>
-          <span className="label text-[11px]">
+          <span className="label">
             {formatDate(data.publishedAt, locale)}
             {" · "}
             {t("blog.readingTime", { minutes: post.readingMinutes })}
@@ -39,7 +39,7 @@ export function PostCard({ post }: { post: Post }) {
           {data.title}
         </h3>
         <p className="m-0 text-[14.5px] text-fg-2">{data.summary}</p>
-        <span className="label mt-[2px] inline-flex items-center gap-[7px] text-[11px] transition-[color,gap] duration-200 ease-ui group-hover:gap-3 group-hover:text-teal">
+        <span className="mt-[2px] inline-flex items-center gap-[7px] text-[14px] font-medium text-teal transition-[color,gap] duration-200 ease-ui group-hover:gap-3 group-hover:text-teal">
           {t("blog.read")} →
         </span>
       </div>

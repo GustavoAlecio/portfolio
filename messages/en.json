@@ -11,11 +11,13 @@
     "language": "Language"
   },
   "home": {
-    "available": "Available for consulting",
+    "greeting": "Hi, I'm Gustavo.",
+    "available": "Open for consulting",
     "headlineStart": "Mobile apps that respond in",
     "headlineAccent": "real time",
     "headlineEnd": "",
     "lede": "Since 2017 across Flutter, Android and iOS, in domains where latency is a requirement rather than a vanity metric: live odds, regulated push, streams held open for hours.",
+    "photoCaption": "Cuiabá, Brazil · mobile tech lead",
     "ctaBlog": "Read the blog",
     "latest": "Recent writing",
     "allPosts": "All articles",

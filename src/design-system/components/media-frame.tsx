@@ -40,7 +40,7 @@ export function MediaFrame({
             <source src={item.src} type="video/mp4" />
           </video>
           {item.caption ? (
-            <figcaption className="label absolute bottom-3 left-4 text-[10.5px]">
+            <figcaption className="absolute bottom-3 left-4 text-[13px] text-fg-3">
               {item.caption}
             </figcaption>
           ) : null}
@@ -59,7 +59,7 @@ export function MediaFrame({
             className="object-cover"
           />
           {item.caption ? (
-            <figcaption className="label absolute bottom-3 left-4 text-[10.5px]">
+            <figcaption className="absolute bottom-3 left-4 text-[13px] text-fg-3">
               {item.caption}
             </figcaption>
           ) : null}
@@ -78,7 +78,7 @@ export function MediaFrame({
               className="object-contain p-4"
             />
           </div>
-          <figcaption className="label text-[10.5px]">{item.caption}</figcaption>
+          <figcaption className="text-[13px] text-fg-3">{item.caption}</figcaption>
         </figure>
       );
   }

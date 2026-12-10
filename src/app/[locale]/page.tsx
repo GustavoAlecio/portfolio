@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getPosts } from "@/content/repository";
 import { ButtonLink } from "@/design-system/components/button";
@@ -23,54 +24,76 @@ export default async function HomePage({
 
   return (
     <>
-      <Container className="pt-[74px] pb-[62px]">
-        <p className="mb-[22px] inline-flex items-center gap-[9px] rounded-full border border-teal-line bg-surface px-[13px] py-[6px] shadow-e1">
-          <span
-            aria-hidden
-            className="size-[7px] shrink-0 rounded-full bg-teal-solid"
-          />
-          <span className="label text-[11px] tracking-[0.12em] text-teal">
-            {t("home.available")}
-          </span>
-        </p>
+      <Container className="pt-[56px] pb-[72px]">
+        <div className="flex flex-wrap items-center gap-x-14 gap-y-10">
+          <div className="grid min-w-0 flex-[999_1_520px] gap-[22px]">
+            <p className="m-0 text-[16px] font-medium text-clay">
+              {t("home.greeting")}
+            </p>
 
-        <h1 className="m-0 mb-5 max-w-[20ch] text-[clamp(34px,5.4vw,60px)] leading-[1.06] font-bold tracking-[-0.035em] text-balance">
-          {t("home.headlineStart")}{" "}
-          <span className="bg-linear-135 from-teal-solid to-violet bg-clip-text text-transparent">
-            {t("home.headlineAccent")}
-          </span>
-          {t("home.headlineEnd")}
-        </h1>
+            <h1 className="m-0 max-w-[18ch] text-[clamp(36px,5.4vw,58px)] leading-[1.05] font-bold tracking-[-0.035em] text-balance">
+              {t("home.headlineStart")}{" "}
+              {/* em CJK a quebra cai em qualquer caractere e partiria o termo ao meio */}
+              <span className="whitespace-nowrap">
+                {t("home.headlineAccent")}
+              </span>
+              {t("home.headlineEnd")}
+            </h1>
 
-        <p className="m-0 mb-[30px] max-w-[56ch] text-[17.5px] text-fg-2">
-          {t("home.lede")}
-        </p>
+            <p className="m-0 max-w-[54ch] text-[18px] leading-[1.6] text-fg-2">
+              {t("home.lede")}
+            </p>
 
-        {/* mandar para um índice vazio é pior que não oferecer o link */}
-        <div className="flex flex-wrap gap-[11px]">
-          <ButtonLink href="/sobre" variant="primary">
-            {t("home.ctaAbout")}
-          </ButtonLink>
-          {posts.length ? (
-            <ButtonLink href="/blog">{t("home.ctaBlog")}</ButtonLink>
-          ) : null}
+            {/* mandar para um índice vazio é pior que não oferecer o link */}
+            <div className="flex flex-wrap items-center gap-3">
+              <ButtonLink href="/sobre" variant="primary">
+                {t("home.ctaAbout")}
+              </ButtonLink>
+              {posts.length ? (
+                <ButtonLink href="/blog">{t("home.ctaBlog")}</ButtonLink>
+              ) : null}
+              <span className="ml-[6px] inline-flex items-center gap-2 text-[14px] font-medium text-teal">
+                <span
+                  aria-hidden
+                  className="size-2 shrink-0 rounded-full bg-teal-solid"
+                />
+                {t("home.available")}
+              </span>
+            </div>
+          </div>
+
+          <figure className="m-0 grid max-w-[340px] flex-[1_1_260px] gap-3">
+            <div className="relative aspect-4/5 rotate-[1.5deg] overflow-hidden rounded-[20px] bg-recess shadow-[0_24px_48px_-24px_rgba(60,40,20,0.45)]">
+              <Image
+                src="/media/gustavo.jpg"
+                alt={t("site.name")}
+                fill
+                priority
+                sizes="(max-width: 900px) 80vw, 340px"
+                className="object-cover"
+              />
+            </div>
+            <figcaption className="pl-1 text-[13px] text-fg-3">
+              {t("home.photoCaption")}
+            </figcaption>
+          </figure>
         </div>
       </Container>
 
       {posts.length ? (
-        <Section>
+        <Section className="pb-[88px]">
           <SectionHead
-            kicker={t("home.latest")}
+            title={t("home.latest")}
             action={
               <Link
                 href="/blog"
-                className="label text-[11px] no-underline hover:text-teal"
+                className="text-[14px] font-medium text-teal no-underline hover:text-teal-deep"
               >
                 {t("home.allPosts")} →
               </Link>
             }
           />
-          <div className="grid gap-[18px] md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {posts.slice(0, 3).map((post) => (
               <PostCard key={post.slug} post={post} />
             ))}

@@ -11,11 +11,13 @@
     "language": "Idioma"
   },
   "home": {
-    "available": "Disponível para consultoria",
+    "greeting": "Oi, eu sou o Gustavo.",
+    "available": "Aceitando consultoria",
     "headlineStart": "Apps móveis que respondem em",
     "headlineAccent": "tempo real",
     "headlineEnd": "",
     "lede": "Desde 2017 em Flutter, Android e iOS, em domínios onde latência é requisito e não métrica de vaidade: odds ao vivo, push regulado, streams abertas por horas.",
+    "photoCaption": "Cuiabá, MT · líder técnico mobile",
     "ctaBlog": "Ler o blog",
     "latest": "Escrita recente",
     "allPosts": "Todos os artigos",

@@ -68,10 +68,10 @@ export default async function PostPage({
           <article>
             <header className="mb-[30px]">
               <div className="mb-[14px] flex flex-wrap items-center gap-[10px]">
-                <Pill tone={categoryTone[post.data.category] ?? "neutral"} caps>
+                <Pill tone={categoryTone[post.data.category] ?? "neutral"}>
                   {t(`blog.categories.${post.data.category}`)}
                 </Pill>
-                <span className="label text-[11px]">
+                <span className="label">
                   {formatDate(post.data.publishedAt, locale)}
                   {" · "}
                   {t("blog.readingTime", { minutes: post.readingMinutes })}
@@ -84,7 +84,7 @@ export default async function PostPage({
 
               {post.isFallback ? (
                 <div className="flex items-start gap-3 rounded-control border border-amber-line bg-amber-wash px-4 py-[13px] text-[14.5px] text-fg-2">
-                  <b className="label pt-[3px] text-[10.5px] whitespace-nowrap text-amber">
+                  <b className="pt-[3px] text-[13px] font-semibold whitespace-nowrap text-amber">
                     {t("blog.fallbackLabel")}
                   </b>
                   <span>{t("blog.fallbackNotice")}</span>
@@ -98,7 +98,7 @@ export default async function PostPage({
 
             {related.length > 0 ? (
               <section className="mt-[62px] border-t border-line pt-[30px]">
-                <span className="label">{t("blog.related")}</span>
+                <span className="kicker">{t("blog.related")}</span>
                 <div className="mt-[18px] grid gap-5 sm:grid-cols-2">
                   {related.map((item) => (
                     <PostCard key={item.slug} post={item} />
@@ -110,7 +110,7 @@ export default async function PostPage({
 
           {headings.length > 1 ? (
             <aside className="grid gap-[11px] lg:sticky lg:top-[84px]">
-              <span className="label">{t("blog.onThisPage")}</span>
+              <span className="kicker">{t("blog.onThisPage")}</span>
               <ol className="m-0 grid list-none gap-[2px] border-l border-line p-0">
                 {headings.map((h) => (
                   <li key={h.id}>

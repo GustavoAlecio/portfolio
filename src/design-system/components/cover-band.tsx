@@ -16,8 +16,8 @@ const tones: Record<
 > = {
   flutter: { stroke: "var(--color-teal)", wash: "var(--color-teal-wash)" },
   arquitetura: {
-    stroke: "var(--color-violet)",
-    wash: "var(--color-violet-wash)",
+    stroke: "var(--color-clay)",
+    wash: "var(--color-clay-wash)",
   },
   performance: {
     stroke: "var(--color-amber)",

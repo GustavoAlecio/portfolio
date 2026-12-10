@@ -5,31 +5,32 @@
    Nenhum componente escreve valor de cor literal.
    ========================================================================== */
 @theme {
-  --color-bg: #f6f6f7;
-  --color-surface: #ffffff;
-  --color-surface-2: #f1f1f3;
-  --color-recess: #eaeaec;
-  --color-code-bg: #14161a;
-  --color-code-bg-2: #1c1f25;
+  /* neutros stone: o zinc puxava para o azul e era o que deixava o site frio */
+  --color-bg: #f5f1ea;
+  --color-surface: #fffcf7;
+  --color-surface-2: #f3ede4;
+  --color-recess: #ece5da;
+  --color-code-bg: #1c1814;
+  --color-code-bg-2: #26211c;
 
-  --color-line: rgba(24, 24, 27, 0.09);
-  --color-line-strong: rgba(24, 24, 27, 0.17);
+  --color-line: rgba(60, 40, 20, 0.1);
+  --color-line-strong: rgba(60, 40, 20, 0.2);
 
-  --color-fg: #18181b;
-  --color-fg-2: #52525b;
-  --color-fg-3: #6e6e76;
-  --color-fg-prose: #3f3f46;
+  --color-fg: #1f1a16;
+  --color-fg-2: #5a5047;
+  --color-fg-3: #6f655c;
+  --color-fg-prose: #3d352e;
 
   /* teal em três tons: no claro, o mesmo verde não serve para texto e para fundo */
-  --color-teal: #0b7c69;
-  --color-teal-solid: #0e9480;
-  --color-teal-deep: #095e50;
-  --color-teal-line: rgba(11, 124, 105, 0.26);
-  --color-teal-wash: rgba(11, 124, 105, 0.07);
+  --color-teal: #0e7563;
+  --color-teal-solid: #0e7563;
+  --color-teal-deep: #0a5a4c;
+  --color-teal-line: rgba(14, 117, 99, 0.26);
+  --color-teal-wash: rgba(14, 117, 99, 0.08);
 
-  --color-violet: #7c3aed;
-  --color-violet-line: rgba(124, 58, 237, 0.24);
-  --color-violet-wash: rgba(124, 58, 237, 0.06);
+  --color-clay: #a6481f;
+  --color-clay-line: rgba(180, 83, 42, 0.28);
+  --color-clay-wash: rgba(180, 83, 42, 0.1);
 
   --color-amber: #a16207;
   --color-amber-line: rgba(161, 98, 7, 0.26);
@@ -42,15 +43,15 @@
 
   --color-on-accent: #ffffff;
 
-  --radius-card: 12px;
+  --radius-card: 16px;
   --radius-control: 8px;
 
   /* elevação: substitui o glow da versão escura */
-  --shadow-e1: 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow-e1: 0 1px 2px rgba(60, 40, 20, 0.05);
   --shadow-e2:
-    0 1px 2px rgba(24, 24, 27, 0.05), 0 8px 20px -8px rgba(24, 24, 27, 0.12);
+    0 1px 2px rgba(60, 40, 20, 0.05), 0 10px 24px -12px rgba(60, 40, 20, 0.16);
   --shadow-e3:
-    0 2px 4px rgba(24, 24, 27, 0.06), 0 18px 34px -14px rgba(24, 24, 27, 0.18);
+    0 2px 4px rgba(60, 40, 20, 0.06), 0 20px 38px -16px rgba(60, 40, 20, 0.24);
 
   --ease-ui: cubic-bezier(0.22, 0.68, 0.24, 1);
 
@@ -66,17 +67,12 @@
   html {
     scroll-behavior: smooth;
   }
-  /**
-   * Fundo em três camadas. A cor de base fica no html para que a aurora, num
-   * z-index negativo, possa pintar acima dela e abaixo do conteúdo.
-   */
   html {
     background-color: var(--color-bg);
   }
 
   body {
-    background-color: transparent;
-    /* grão sobre a aurora: o que separa "cinza chapado" de "papel" */
+    /* grão: o que separa "bege chapado" de "papel" */
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
     background-size: 180px 180px;
     background-attachment: fixed;
@@ -86,60 +82,18 @@
   }
 
   /**
-   * Aurora numa camada própria, animada por `transform` — a GPU compõe sem
-   * repintar. Animar `background-position` daria o mesmo efeito visual e
-   * repintaria a viewport inteira a cada frame, brigando com o scroll.
-   * O `inset` negativo dá folga para a escala não expor a borda.
-   */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: -25%;
-    z-index: -1;
-    pointer-events: none;
-    background-image:
-      radial-gradient(
-        34% 30% at 20% 22%,
-        rgba(14, 148, 128, 0.16),
-        transparent 70%
-      ),
-      radial-gradient(
-        30% 27% at 78% 26%,
-        rgba(124, 58, 237, 0.13),
-        transparent 72%
-      ),
-      radial-gradient(
-        28% 24% at 52% 62%,
-        rgba(161, 98, 7, 0.07),
-        transparent 74%
-      );
-    animation: aurora 48s ease-in-out infinite alternate;
-    will-change: transform;
-  }
-
-  @keyframes aurora {
-    from {
-      transform: translate3d(0, 0, 0) scale(1);
-    }
-    to {
-      transform: translate3d(-5%, 4%, 0) scale(1.14);
-    }
-  }
-  /**
    * Face de display em todo título. Aplicada na base para não depender de
    * lembrar a classe em cada componente novo.
    */
   :is(h1, h2, h3, h4) {
     font-family: var(--font-display);
   }
-  /* exceções: o h3 da prosa é rótulo em mono, e .label é sempre mono */
-  .prose h3,
   .label {
     font-family: var(--font-mono);
   }
 
   ::selection {
-    background: rgba(11, 124, 105, 0.16);
+    background: var(--color-clay-wash);
   }
   :focus-visible {
     outline: 2px solid var(--color-teal);
@@ -166,11 +120,8 @@
     line-height: 1.85;
     letter-spacing: 0.01em;
   }
-  /* rótulos: caixa alta é no-op em CJK, então respiro leve substitui o tracking */
   [lang^="zh"] .label {
     font-family: var(--font-cjk);
-    text-transform: none;
-    letter-spacing: 0.05em;
     font-size: 12px;
   }
   /* itálico não existe em CJK: ênfase por peso */
@@ -196,14 +147,18 @@
 }
 
 @layer components {
-  /* rótulo mono: a voz de "medida" do sistema */
+  /* mono é a voz de dado (data, duração, órgão): navegação e título falam em sans */
   .label {
     font-family: var(--font-mono);
-    font-size: 11.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 12px;
     color: var(--color-fg-3);
     font-variant-numeric: tabular-nums;
+  }
+  .kicker {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-fg);
   }
   .tabular {
     font-variant-numeric: tabular-nums;
@@ -291,12 +246,10 @@
   }
   .prose h3 {
     margin: 30px 0 11px;
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-teal);
-    font-weight: 500;
+    font-size: 19px;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    font-weight: 600;
     scroll-margin-top: 84px;
   }
   .prose p {
@@ -360,8 +313,8 @@
     margin: 24px 0;
     padding: 15px 19px;
     border-radius: var(--radius-control);
-    border: 1px solid var(--color-violet-line);
-    background: var(--color-violet-wash);
+    border: 1px solid var(--color-clay-line);
+    background: var(--color-clay-wash);
     font-size: 17px;
     line-height: 1.52;
     color: var(--color-fg);
@@ -375,7 +328,7 @@
     padding: 17px 19px;
     overflow-x: auto;
     background: var(--color-code-bg) !important;
-    border: 1px solid rgba(24, 24, 27, 0.14);
+    border: 1px solid rgba(60, 40, 20, 0.14);
     border-radius: var(--radius-control);
     box-shadow: var(--shadow-e1);
     font-size: 13px;
@@ -402,10 +355,7 @@
     gap: 9px;
   }
   .prose figcaption {
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 13px;
     color: var(--color-fg-3);
   }
   .prose table {
@@ -420,12 +370,9 @@
     border-bottom: 1px solid var(--color-line);
   }
   .prose th {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--color-fg-3);
-    font-weight: 400;
+    font-size: 13px;
+    color: var(--color-fg-2);
+    font-weight: 600;
     background: var(--color-surface-2);
   }
 }

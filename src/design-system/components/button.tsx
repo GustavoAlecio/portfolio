@@ -3,15 +3,15 @@ import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/cn";
 
 const base =
-  "inline-flex items-center gap-2 font-mono text-xs tracking-[0.08em] uppercase " +
-  "px-[18px] py-[11px] rounded-[8px] border shadow-e1 no-underline cursor-pointer " +
+  "inline-flex items-center gap-2 text-[15px] font-semibold " +
+  "px-[22px] py-[12px] rounded-full border no-underline cursor-pointer " +
   "transition-[color,border-color,box-shadow,transform,background] duration-200 ease-ui";
 
 const variants = {
   primary:
-    "bg-teal-solid border-teal-solid text-on-accent font-semibold hover:bg-teal-deep hover:border-teal-deep",
+    "bg-fg border-fg text-surface hover:bg-teal-deep hover:border-teal-deep",
   outline:
-    "bg-surface border-line-strong text-fg hover:border-teal-line hover:text-teal hover:shadow-e2 hover:-translate-y-px",
+    "bg-transparent border-line-strong text-fg hover:border-teal-line hover:text-teal hover:bg-surface",
 } as const;
 
 type Variant = keyof typeof variants;

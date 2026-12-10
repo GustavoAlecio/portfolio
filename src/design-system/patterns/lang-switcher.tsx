@@ -40,7 +40,7 @@ export function LangSwitcher({ label }: { label: string }) {
               })
             }
             className={cn(
-              "label rounded-full px-[11px] py-[5px] text-[10.5px] tracking-[0.08em] transition-colors duration-200 ease-ui",
+              "rounded-full px-[11px] py-[5px] text-[13px] font-medium transition-colors duration-200 ease-ui",
               active
                 ? "bg-teal-solid text-on-accent"
                 : "text-fg-3 hover:bg-surface-2 hover:text-fg",

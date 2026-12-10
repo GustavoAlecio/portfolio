@@ -24,7 +24,7 @@ export async function generateMetadata({
 
 function BlockTitle({ children }: { children: string }) {
   return (
-    <p className="label mb-[18px] flex items-center gap-[11px] text-[11.5px] tracking-[0.16em] text-teal">
+    <p className="kicker mb-[18px] flex items-center gap-[11px]">
       {children}
       <span aria-hidden className="h-px flex-1 bg-line" />
     </p>
@@ -61,23 +61,23 @@ export default async function AboutPage({
             <b className="text-[15.5px] font-semibold tracking-[-0.01em]">
               {t("site.name")}
             </b>
-            <span className="label text-[11px] leading-[1.6] text-fg-2">
+            <span className="text-[13px] leading-[1.5] text-fg-2">
               {data.headline}
             </span>
-            <span className="label text-[10.5px]">{data.location}</span>
+            <span className="label">{data.location}</span>
             <div className="flex flex-wrap gap-[6px]">
               {data.links.map((l) => (
                 <a
                   key={l.label}
                   href={l.href}
-                  className="label rounded-full border border-line bg-surface-2 px-[9px] py-[4px] text-[10.5px] no-underline transition-colors duration-200 ease-ui hover:border-teal-line hover:text-teal"
+                  className="rounded-full border border-line bg-surface-2 px-[11px] py-[5px] text-[13px] font-medium text-fg-2 no-underline transition-colors duration-200 ease-ui hover:border-teal-line hover:text-teal"
                 >
                   {l.label}
                 </a>
               ))}
               <a
                 href={`mailto:${data.email}`}
-                className="label rounded-full border border-line bg-surface-2 px-[9px] py-[4px] text-[10.5px] no-underline transition-colors duration-200 ease-ui hover:border-teal-line hover:text-teal"
+                className="rounded-full border border-line bg-surface-2 px-[11px] py-[5px] text-[13px] font-medium text-fg-2 no-underline transition-colors duration-200 ease-ui hover:border-teal-line hover:text-teal"
               >
                 {t("about.email")}
               </a>
@@ -109,7 +109,7 @@ export default async function AboutPage({
                   key={g.group}
                   className="grid content-start gap-[10px] rounded-card border border-line bg-surface px-5 py-[19px] shadow-e1"
                 >
-                  <h3 className="label m-0 text-[11px] text-teal">{g.group}</h3>
+                  <h3 className="kicker m-0">{g.group}</h3>
                   {g.note ? (
                     <p className="m-0 text-[13.5px] leading-[1.55] text-fg-2">
                       {g.note}
@@ -133,7 +133,7 @@ export default async function AboutPage({
                   key={p.title}
                   className="grid content-start gap-2 rounded-card border border-line bg-surface px-5 py-[19px] shadow-e1"
                 >
-                  <span className="tabular label text-[10.5px] tracking-[0.12em]">
+                  <span className="tabular label">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <h3 className="m-0 text-base font-semibold tracking-[-0.015em]">
@@ -161,7 +161,7 @@ export default async function AboutPage({
                     <span className="tabular font-mono text-[13px] font-semibold tracking-[0.02em]">
                       {item.when}
                     </span>
-                    <span className="label text-[10.5px]">{item.org}</span>
+                    <span className="label">{item.org}</span>
                   </div>
                   <div>
                     <h3 className="m-0 mb-[5px] text-[17.5px] font-semibold tracking-[-0.02em]">
