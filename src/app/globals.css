@@ -41,6 +41,8 @@
   --color-violet-line: rgba(122, 92, 255, 0.4);
   --color-violet-wash: rgba(122, 92, 255, 0.12);
 
+  --color-lime: #9dff6b;
+
   --color-on-accent: #07060f;
 
   --ease-ui: cubic-bezier(0.22, 0.68, 0.24, 1);

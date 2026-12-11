@@ -1,8 +1,8 @@
 {
   "site": {
     "name": "Gustavo Alecio",
-    "role": "移动端工程",
-    "description": "移动端工程师 —— 专注 Flutter、Android 与 iOS 的实时应用开发。"
+    "role": "Staff 移动与 AI 工程师",
+    "description": "Gustavo Alecio，Staff 移动与 AI 工程师：2017 年起使用 Flutter，iOS 原生，在生产环境中运行 LLM。这里写的是在生产环境中存活下来的做法。"
   },
   "nav": {
     "home": "首页",
@@ -13,7 +13,7 @@
   "home": {
     "greeting": "你好，我是 Gustavo",
     "headline": "贯穿应用、后端与模型的工程。",
-    "lede": "自 2017 年起使用 Flutter，在生产环境中构建 LLM 系统，担任技术负责人也从未离开代码。",
+    "lede": "Staff 移动与 AI 工程师。曾领导一款下载量超过 140 万的应用的移动端工程，并把 LLM 投入生产环境，始终没有离开代码。",
     "photoCaption": "在线 · 巴西库亚巴",
     "ctaBlog": "阅读博客",
     "latest": "近期文章",
@@ -35,6 +35,7 @@
       "arquitetura": "架构",
       "performance": "性能",
       "infra": "基础设施",
+      "ia": "AI",
       "seguranca": "安全"
     }
   },

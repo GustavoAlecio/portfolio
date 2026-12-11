@@ -15,9 +15,21 @@ export const categoryColor: Record<Category, string> = {
   seguranca: "var(--color-rose)",
   infra: "var(--color-yellow)",
   performance: "var(--color-violet)",
+  ia: "var(--color-lime)",
 };
 
 const ICONS: Record<Category, string[]> = {
+  ia: [
+    ".X.X.X.X.",
+    "XXXXXXXXX",
+    ".X.....X.",
+    "XX.XXX.XX",
+    ".X.X.X.X.",
+    "XX.XXX.XX",
+    ".X.....X.",
+    "XXXXXXXXX",
+    ".X.X.X.X.",
+  ],
   arquitetura: [
     "...XXX...",
     ".XX...XX.",

@@ -9,7 +9,11 @@ import {
   SectionHead,
 } from "@/design-system/patterns/section";
 import { Link } from "@/i18n/navigation";
+import type { PostFrontmatter } from "@/content/schema";
 import type { Locale } from "@/i18n/routing";
+
+/** Uma vaga por frente forte; vaga sem artigo some. */
+const HOME_SLOTS: PostFrontmatter["category"][] = ["arquitetura", "flutter", "ia"];
 
 export default async function HomePage({
   params,
@@ -21,6 +25,9 @@ export default async function HomePage({
   const t = await getTranslations();
 
   const posts = await getPosts(locale);
+  const latestByCategory = HOME_SLOTS.map((category) =>
+    posts.find((p) => p.data.category === category),
+  ).filter((p) => p !== undefined);
 
   return (
     <>
@@ -104,7 +111,7 @@ export default async function HomePage({
             }
           />
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {posts.slice(0, 3).map((post) => (
+            {latestByCategory.map((post) => (
               <PostCard key={post.slug} post={post} summary={false} />
             ))}
           </div>

@@ -45,6 +45,7 @@ export const postFrontmatterSchema = z.object({
     "performance",
     "seguranca",
     "infra",
+    "ia",
   ]),
   tags: z.array(z.string()).default([]),
   draft: z.boolean().default(false),

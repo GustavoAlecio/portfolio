@@ -72,7 +72,7 @@ export async function generateMetadata({
     // metadataBase que promove os caminhos abaixo. Domínio próprio vem de
     // SITE_URL; sem ele, a Vercel já expõe o domínio de produção.
     metadataBase: new URL(siteUrl()),
-    title: { default: t("name"), template: `%s · ${t("name")}` },
+    title: { default: `${t("name")} — ${t("role")}`, template: `%s · ${t("name")}` },
     description: t("description"),
     alternates: {
       languages: {

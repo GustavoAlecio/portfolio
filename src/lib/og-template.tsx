@@ -10,6 +10,7 @@ const TONE = {
   performance: "#a16207",
   seguranca: "#a81d4f",
   infra: "#52525b",
+  ia: "#3f8f1f",
 } as const;
 
 export function ogTemplate({

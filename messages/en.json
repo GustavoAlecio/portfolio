@@ -1,8 +1,8 @@
 {
   "site": {
     "name": "Gustavo Alecio",
-    "role": "mobile engineering",
-    "description": "Mobile engineer — Flutter, Android and iOS in real-time applications."
+    "role": "Staff Mobile & AI Engineer",
+    "description": "Gustavo Alecio, Staff Mobile & AI Engineer: Flutter since 2017, native iOS and LLMs in production. Writing about what survived production."
   },
   "nav": {
     "home": "Home",
@@ -13,7 +13,7 @@
   "home": {
     "greeting": "hi, I'm Gustavo",
     "headline": "Engineering that spans app, back‑end and model.",
-    "lede": "Flutter since 2017, LLM systems in production, and technical leadership without leaving the code.",
+    "lede": "Staff Mobile & AI Engineer. I led mobile engineering for an app with over 1.4 million downloads and put LLMs into production, without leaving the code.",
     "photoCaption": "online · Cuiabá, Brazil",
     "ctaBlog": "Read the blog",
     "latest": "Recent writing",
@@ -35,6 +35,7 @@
       "arquitetura": "Architecture",
       "performance": "Performance",
       "infra": "Infra",
+      "ia": "AI",
       "seguranca": "Security"
     }
   },
