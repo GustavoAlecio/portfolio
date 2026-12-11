@@ -10,12 +10,15 @@ import {
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import Script from "next/script";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/design-system/patterns/site-footer";
 import { SiteHeader } from "@/design-system/patterns/site-header";
 import { htmlLang, locales, routing, type Locale } from "@/i18n/routing";
 import { siteUrl } from "@/lib/format";
 import "../globals.css";
+
+const umamiWebsiteId = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
 
 const inter = Inter({
   subsets: ["latin", "latin-ext"],
@@ -128,6 +131,15 @@ export default async function LocaleLayout({
           <SiteFooter />
         </NextIntlClientProvider>
         <Analytics />
+        {umamiWebsiteId ? (
+          // data-domains: preview e localhost não entram na contagem
+          <Script
+            src="https://cloud.umami.is/script.js"
+            data-website-id={umamiWebsiteId}
+            data-domains={new URL(siteUrl()).hostname}
+            strategy="afterInteractive"
+          />
+        ) : null}
       </body>
     </html>
   );
