@@ -1,7 +1,8 @@
 ---
 title: "在 Flutter 应用中实现 Live Activity：从零到真机"
-summary: 完整路径：Widget Extension target、App Group、状态契约、锁屏与 Dynamic Island 视图，以及如何从 Dart 侧启动、通过 APNs 更新并结束它。
+summary: "完整路径：Widget Extension target、App Group、状态契约、锁屏与 Dynamic Island 视图，以及如何通过 push-to-start 启动、通过 APNs 更新，并在结束时不留下孤立的小组件。"
 publishedAt: "2026-05-12"
+updatedAt: "2026-12-11"
 category: flutter
 tags:
   - ios
@@ -12,23 +13,26 @@ draft: false
 ---
 
 Live Activity 没有官方的 Flutter 插件，但这件事没有听起来那么可怕：需要做的就是一个
-平台通道加一个 SwiftUI 小组件。真正让人卡住的，是在第一行代码生效**之前**必须配置
-正确的那一堆东西。
+平台通道加一个 SwiftUI 小组件。让人困惑的，是在第一行代码能跑起来**之前**必须配置
+正确的那一大堆东西。
 
 我会用一个**实时拍卖**作为例子：不断上涨的出价、用户在竞拍者中的排名，以及一个
-可能被延长的倒计时。它适用于任何用户希望不打开应用就能持续关注的场景。
+可能被延时的倒计时。它适用于任何用户希望不打开应用就能持续关注的场景。
 
 ## 1. 写代码之前的配置
 
 iOS 工程里有四件事，没有一件是可选的：
 
 - **一个 Widget Extension target。** Live Activity 的 SwiftUI 代码就住在这里。它不是
-  你的应用，而是一个独立进程，拥有自己的 bundle identifier，通常以主应用的 id 作为
-  前缀。
+  你的应用，而是另一个进程，拥有自己的 bundle identifier，在主应用的 id 后面加后缀。
 - **在两个 target 上都启用 App Group。** 这是应用与小组件之间唯一的文件通道。你会比
   预想中更频繁地用到它。
 - **在应用的 `Info.plist` 中把 `NSSupportsLiveActivities` 设为 `true`。**
-- **推送能力**，如果你要从服务端更新。只要是实时场景，就一定需要。
+- **推送能力**，如果你要从服务端更新。任何实时场景都属于这种情况。
+
+如果事件每分钟会变化好几次，还有第五项：
+`NSSupportsLiveActivitiesFrequentUpdates`。没有它，系统会比你预想的早得多就开始
+压住更新。
 
 在调用任何 API 之前，先确认用户允许：
 
@@ -53,8 +57,9 @@ struct AuctionActivityAttributes: ActivityAttributes {
         let currentBid: Decimal
         let bidCount: Int
         let myRank: Int?
-        let phase: String
-        let closesAt: Date?
+        let phase: AuctionPhase
+        // Unix 时间戳（秒），不是 Date
+        let closesAtEpoch: Int?
     }
 
     let auctionId: String
@@ -62,6 +67,16 @@ struct AuctionActivityAttributes: ActivityAttributes {
     let sellerName: String
 }
 ```
+
+注意结束时间是 `Int`，不是 `Date`。通过推送到达的 content-state 使用 `Codable` 的
+默认策略解码，而默认的 `Date` 计算的是**自 2001 年 1 月 1 日以来的秒数**。发一个 ISO
+字符串，解码会失败。把 Unix 时间戳发进 `Date` 字段，拍卖会在 31 年后才结束。把 Unix
+时间戳放在整数里，再在视图中用 `Date(timeIntervalSince1970:)` 转换，这两种情况都
+不会发生。
+
+`AuctionPhase` 是一个带有兜底 `unknown` case 的枚举。在
+[下一篇文章](/zh/blog/live-activity-leilao-ao-vivo)里，我会讲那次卡死是怎么教会我在
+每一个来自服务端的枚举里都加上这个 case 的。
 
 ## 3. 视图
 
@@ -75,18 +90,10 @@ import WidgetKit
 struct AuctionActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AuctionActivityAttributes.self) { context in
-            // 锁屏与横幅
-            VStack(alignment: .leading, spacing: 4) {
-                Text(context.attributes.itemTitle)
-                    .lineLimit(1)
-                Text(context.state.currentBid, format: .currency(code: "CNY"))
-                    .monospacedDigit()
-                if let rank = context.state.myRank {
-                    Text("你的排名：\(rank)")
-                }
-            }
-            .padding()
-            .activityBackgroundTint(.black.opacity(0.6))
+            // 锁屏、横幅与 .small family
+            AuctionLockScreenView(context: context)
+                .activityBackgroundTint(.black.opacity(0.6))
+                .widgetURL(URL(string: "leilao://auction/\(context.attributes.auctionId)"))
 
         } dynamicIsland: { context in
             DynamicIsland {
@@ -94,21 +101,22 @@ struct AuctionActivityWidget: Widget {
                     Text(context.attributes.itemTitle).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.currentBid, format: .currency(code: "CNY"))
+                    Text(context.state.currentBid, format: .currency(code: "BRL"))
                         .monospacedDigit()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("\(context.state.bidCount) 次出价")
+                    Text("\(context.state.bidCount) lances")
                 }
             } compactLeading: {
                 Image(systemName: "hammer.fill")
             } compactTrailing: {
-                Text(context.state.currentBid, format: .currency(code: "CNY"))
+                Text(context.state.currentBid, format: .currency(code: "BRL"))
                     .monospacedDigit()
             } minimal: {
                 Image(systemName: "hammer.fill")
             }
         }
+        .supplementalActivityFamilies([.small])
     }
 }
 ```
@@ -116,47 +124,57 @@ struct AuctionActivityWidget: Widget {
 有两件事能省掉后续的返工：对所有会变化的数字使用 `monospacedDigit()`，否则每次出价
 布局都会跳动；以及从一开始就处理 `.small` family，因为那正是在 Watch 上显示的形态。
 
+从 iOS 18 开始，这需要主动开启。没有 `.supplementalActivityFamilies([.small])`，
+activity 就不会出现在 Watch 的智能叠放（Smart Stack）和 CarPlay 上，而且没有任何
+提示。在视图内部，`@Environment(\.activityFamily)` 会告诉你该绘制哪种布局。
+
 ## 4. 在原生侧启动、更新与结束
+
+Live Activity 有两种启动方式。应用通过 `Activity.request()` 发起，但前提是应用处于
+打开状态。或者由服务端通过 **push-to-start**（iOS 17.2+）启动，此时应用可以是关闭的。
+用户早上关注、晚上 8 点才开拍的拍卖，只有第二种方式可行。应用只需要事先注册好启动
+token。
 
 一个简单的管理器就能覆盖完整的生命周期：
 
 ```swift
+extension Data {
+    var hexString: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+@MainActor
 final class LiveActivityManager {
-    private var activity: Activity<AuctionActivityAttributes>?
-
-    func start(auctionId: String, title: String, seller: String) throws {
-        let attributes = AuctionActivityAttributes(
-            auctionId: auctionId, itemTitle: title, sellerName: seller
-        )
-        let initial = AuctionActivityAttributes.ContentState(
-            currentBid: 0, bidCount: 0, myRank: nil,
-            phase: "scheduled", closesAt: nil
-        )
-
-        activity = try Activity.request(
-            attributes: attributes,
-            content: .init(state: initial, staleDate: nil),
-            pushType: .token           // 更新来自服务端
-        )
-    }
-
-    func observeToken() async {
-        guard let activity else { return }
-        for await data in activity.pushTokenUpdates {
-            let token = data.map { String(format: "%02x", $0) }.joined()
-            // 连同 activityId 一起发送到后端
-            await register(token: token, activityId: activity.id)
+    func observePushToStartToken() async {
+        for await data in Activity<AuctionActivityAttributes>.pushToStartTokenUpdates {
+            await registerPushToStart(token: data.hexString)
         }
     }
 
-    func end() async {
-        await activity?.end(nil, dismissalPolicy: .immediate)
+    func observeActivities() async {
+        for await activity in Activity<AuctionActivityAttributes>.activityUpdates {
+            Task { await observeToken(of: activity) }
+        }
+    }
+
+    private func observeToken(of activity: Activity<AuctionActivityAttributes>) async {
+        // pushTokenUpdates 不会重发已经发出过的 token
+        if let token = activity.pushToken {
+            await register(token: token.hexString, activityId: activity.id)
+        }
+        for await data in activity.pushTokenUpdates {
+            await register(token: data.hexString, activityId: activity.id)
+        }
     }
 }
 ```
 
-注意 `pushType: .token`：正是它让 iOS 为这个 activity 生成专属的 push token。没有它，
-你只能在应用打开时从应用内部更新，这对任何实时场景都毫无用处。
+每个 activity，无论由应用还是服务端启动，都会生成自己的 push token。正是这个 token
+决定了更新发往哪个 activity；没有它，你只能在应用打开时从应用内部更新，这对任何实时
+场景都毫无用处。
+
+在循环之前读取 `activity.pushToken` 是有原因的。如果 observer 在 token 发出之后才
+开始监听，`pushTokenUpdates` 不会再把这个 token 发一次。activity 好好地显示在屏幕上，
+却没有地址。
 
 ## 5. 与 Dart 的通道
 
@@ -166,18 +184,21 @@ final class LiveActivityManager {
 class LiveActivityChannel {
   static const _channel = MethodChannel('app/live_activity');
 
-  Future<void> start(Auction auction) => _channel.invokeMethod('start', {
-        'auctionId': auction.id,
-        'title': auction.item.title,
-        'seller': auction.seller.name,
-      });
+  Future<void> endAll() => _channel.invokeMethod('endAll');
 
-  Future<void> end() => _channel.invokeMethod('end');
+  Stream<LiveActivityToken> get tokens => const EventChannel('app/live_activity/tokens')
+      .receiveBroadcastStream()
+      .map(LiveActivityToken.fromMap);
 }
 ```
 
-用户进入拍卖页时调用 `start`，离开时调用 `end`。一个已经失去意义却还留在锁屏上的
-Live Activity，比没有更糟。
+有了 push-to-start，Dart 几乎不需要启动任何东西。它只记录用户对拍卖的兴趣，也就是
+关注或收藏，由服务端决定 activity 何时开始。留给通道的工作，就是转发 token，以及在
+退出登录时结束所有 activity。
+
+而结束和离开页面毫无关系。Live Activity 存在的意义，恰恰就是在应用关闭时也能持续
+关注。它在拍卖结束时结束，或者在用户取消关注时结束。一个已经失去意义却还留着的
+Live Activity，比没有更糟；而用户一锁屏就消失的那种，同样毫无用处。
 
 ## 6. 通过 APNs 更新
 
@@ -185,7 +206,7 @@ Live Activity 的推送不是普通推送。它发往 activity 自己的 token�
 
 ```http
 apns-push-type: liveactivity
-apns-topic: com.example.auction.push-type.liveactivity
+apns-topic: com.exemplo.leilao.push-type.liveactivity
 apns-priority: 10
 ```
 
@@ -196,26 +217,55 @@ apns-priority: 10
   "aps": {
     "timestamp": 1786500000,
     "event": "update",
+    "stale-date": 1786500660,
     "content-state": {
       "currentBid": 1850.00,
       "bidCount": 34,
       "myRank": 2,
       "phase": "extended",
-      "closesAt": "2026-08-10T20:31:00Z"
+      "closesAtEpoch": 1786500660
     }
   }
 }
 ```
 
-`event` 接受 `update` 与 `end`。`timestamp` 是必填的，它的作用是让 iOS 丢弃乱序到达的
-更新，而乱序发生的频率会超出你的预期。
+`event` 接受 `start`、`update` 与 `end`。`timestamp` 是必填的，它的作用是让 iOS 丢弃
+乱序到达的更新，而乱序发生的频率会超出你的预期。
+
+有三个字段决定小组件是否表现正常：
+
+- **`stale-date`** 标记内容从什么时候开始过期。到了这个时刻，即使没有新的推送，系统
+  也会重绘 activity，这有助于在倒计时结束的那一刻切换状态。
+- **`dismissal-date`**，用在 `end` 中，指定小组件何时从锁屏上移除。没有它，iOS 可能
+  会把最后的状态留在那里好几个小时。
+- **`apns-priority`**。优先级 5 对推送预算的消耗更小，但在 iPhone 静置于锁屏时，我见过
+  优先级 5 的更新被压住超过三分钟。所有会改变屏幕内容的更新都用 10，优先级 5 留给可以
+  等待的内容。
+
+通过 push-to-start 启动时，payload 发往启动 token，并且同时携带 attributes：
+
+```json
+{
+  "aps": {
+    "timestamp": 1786498200,
+    "event": "start",
+    "attributes-type": "AuctionActivityAttributes",
+    "attributes": { "auctionId": "a_8123", "itemTitle": "Relógio vintage", "sellerName": "Ana" },
+    "content-state": { "currentBid": 0, "bidCount": 0, "phase": "scheduled", "closesAtEpoch": 1786500000 },
+    "alert": { "title": "Leilão começando", "body": "Relógio vintage abre em 30 minutos" }
+  }
+}
+```
 
 ## 7. 测试
 
 模拟器在布局上很有帮助，在其他所有方面都会骗你。有两样东西值得在需要之前就先准备好：
 
-- **一个模拟脚本**，按真实场景的顺序触发状态变化：出价、被超越、最后几秒被延长、
-  结束。这比等一场真实拍卖发生要快得多。
+- **真实事件的回放。** 拿一场真实拍卖产生的事件序列（开拍、出价、被超越、最后几秒
+  延时、结束），通过 sandbox APNs 加速发送到一台真实的 iPhone 上：一小时的拍卖压缩到
+  六分钟。然后注入服务端总有一天会发错的东西：应用不认识的 phase、最精简的
+  content-state、过时的 `timestamp`、超过 4 KB 的 payload。这比等下一场拍卖快得多，
+  也是复现上周那个 bug 的唯一办法。
 - **小组件侧的日志**，因为 extension 不会出现在应用的控制台里，你会花不少时间确信
   推送没有到达，而实际上它到了，只是被丢弃了。
 

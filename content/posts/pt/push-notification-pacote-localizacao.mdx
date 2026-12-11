@@ -1,7 +1,8 @@
 ---
 title: "Push notification em pacote próprio: driver por plataforma e o idioma que o servidor não sabe"
-summary: "Por que push não se resolve no Dart, como isolar notificação num pacote com driver por plataforma e um driver falso, e o problema que ninguém avisa: traduzir a notificação para o idioma que o usuário escolheu no app, e não o do sistema."
+summary: "Por que push não se resolve no Dart, como isolar notificação num pacote com driver por plataforma, e o problema que ninguém avisa: entregar a notificação no idioma que o usuário escolheu no app, com o seu código talvez nem rodando."
 publishedAt: "2026-06-30"
+updatedAt: "2026-12-10"
 category: arquitetura
 tags:
   - flutter
@@ -12,21 +13,27 @@ draft: false
 ---
 
 Push notification parece uma feature e é uma fronteira. Ela começa num servidor,
-atravessa dois serviços de plataforma diferentes, é exibida por código nativo que
+atravessa dois serviços de plataforma diferentes e é exibida por código nativo que
 roda quando o seu app está morto. Só depois, se o usuário tocar, ela volta para o
 Dart.
 
 Sigo com o app de leilão dos artigos anteriores. As notificações que interessam são
 "seu lance foi superado", "o leilão fecha em cinco minutos" e "você venceu". As três
-precisam chegar no idioma que o usuário escolheu dentro do app.
+precisam chegar no idioma que o usuário escolheu dentro do app, que muitas vezes não é
+o do sistema.
 
 ## Push não se resolve no Dart
 
 O primeiro reflexo é procurar um pacote que faça tudo em Dart. Não existe, e a razão
 é estrutural: **quando a notificação chega, o seu código Dart pode não estar
-rodando**. App em segundo plano é um caso; app encerrado pelo sistema é outro. Quem
-decide o que aparece na tela é o sistema operacional, a partir do payload e do
-código nativo.
+rodando**. Quem decide o que aparece na tela é o sistema operacional, a partir do
+payload e de código nativo.
+
+E não é um processo nativo, são três lugares diferentes. No Android, um
+`FirebaseMessagingService` que o sistema acorda sozinho. No iOS, uma Notification
+Service Extension, que é outro binário, com outro sandbox. E o app em si, que pode
+estar em primeiro plano, suspenso ou encerrado. Cada um desses lugares precisa chegar
+à mesma frase no mesmo idioma, e nenhum deles enxerga a memória do outro.
 
 Isso muda o desenho. Em vez de "uma classe que cuida de push", o que funciona é uma
 fronteira explícita: o Dart declara o que precisa, e cada plataforma implementa à
@@ -34,34 +41,38 @@ sua maneira.
 
 ## O pacote: domínio no meio, plataforma nas pontas
 
-Isolei notificação num pacote próprio, com uma organização que se pagou na primeira
-manutenção:
+Quando refiz notificação, em dezembro de 2025, isolei tudo num pacote próprio, com
+esta organização:
 
 ```
 push_notification/
-  domain/           contratos, falhas tipadas, o que é uma notificação
+  domain/           contratos, falhas tipadas, repositórios
   application/      serviço que orquestra, sem saber de plataforma
-  infrastructure/   registro de dispositivo no backend
-  platform/         android_push_driver · ios_push_driver · mock_push_driver
+  infrastructure/   registro do token no backend, notificação local
+  platform/         android_push_driver · ios_push_driver · noop_push_driver
 ```
 
-O driver é uma interface estreita, e a estreiteza é o ponto:
+O driver é o contrato com o lado nativo:
 
 ```dart
-abstract interface class PushDriver {
-  Future<String?> requestToken();
-  Future<void> subscribe(String topic);
-  Future<void> unsubscribe(String topic);
-  Stream<PushOpened> get opened;
+abstract class PushDriver {
+  Future<void> initialize(String locale);
+  Future<PermissionStatus> requestPermission({bool provisional = false});
+  Future<PermissionStatus> permissionStatus();
+  Future<PushToken?> getToken();
+  Stream<RemoteMessage> onMessage();
+  Stream<Map<String, dynamic>> onMessageOpenedApp();
+  Future<Map<String, dynamic>?> initialLaunchPayload();
+  Future<void> setLocale(String locale);
 }
 ```
 
-O terceiro driver, o falso, é o que eu mais recomendaria. Push é a feature mais
-chata de testar: exige aparelho real, permissão concedida, servidor cooperando e
-paciência. Com um driver falso, todo o fluxo acima da fronteira (assinar tópico,
-tratar abertura, navegar) fica testável em segundos, no CI, sem tocar em nada nativo.
+Repare no que falta: não tem `subscribe(topic)`, e faz sentido não ter. Volto nisso
+mais abaixo. Repare também no que sobra: `setLocale` e `permissionStatus` não
+estavam lá no começo. Os dois entraram por causa de bug, e os dois bugs estão neste
+artigo.
 
-Falhas tipadas ajudam mais do que parece:
+As falhas são tipadas, com um `sealed` de quatro casos:
 
 ```dart
 sealed class PushFailure {
@@ -70,100 +81,80 @@ sealed class PushFailure {
 
 final class PermissionDenied extends PushFailure {}
 final class TokenUnavailable extends PushFailure {}
-final class TopicRejected extends PushFailure {
-  const TopicRejected(this.topic);
-  final String topic;
-}
+final class InitializationFailed extends PushFailure {}
+final class UnknownPushFailure extends PushFailure {}
 ```
 
 "Não conseguiu registrar" é uma informação inútil no suporte. "Permissão negada" e
-"token indisponível" são dois problemas com causas e soluções diferentes.
+"token indisponível" são dois problemas com causas e soluções diferentes: um se
+resolve mandando o usuário para os Ajustes, o outro é rede, configuração do Firebase
+ou simulador.
+
+O terceiro driver da pasta `platform` é um no-op: devolve permissão concedida, um
+token fixo e nunca emite nada. Na prática ninguém usa, porque para teste ele não
+ajuda. Os bugs deste artigo dependem de sequência: permissão negada na primeira
+chamada e concedida na segunda, `initialLaunchPayload` lançando exceção. Um driver de
+comportamento fixo não reproduz nenhum desses cenários, então os testes mockam o
+contrato `PushDriver` direto e controlam cada resposta. O valor está no contrato ser estreito o bastante
+para ser mockado em dez linhas.
 
 ## O idioma que o servidor não sabe
 
-Aqui está o problema que ninguém avisa, e ele tem duas camadas.
+O problema tem duas camadas.
 
-A primeira: **se o usuário escolhe idioma dentro do app, o servidor não sabe disso**,
-a menos que você conte. E não conte na hora do envio. Conte no registro do
-dispositivo, junto do token, e atualize sempre que ele trocar:
+A primeira: **o idioma do sistema não é o idioma do app**. Alguém com iPhone em
+inglês pode ter escolhido português no seu app, e é o português que ele espera ver
+na tela de bloqueio. Toda API nativa de formatação vai, por padrão, te dar o idioma do
+sistema.
 
-```dart
-Future<void> registerDevice() async {
-  final token = await driver.requestToken();
-  if (token == null) return;
+A segunda é consequência da seção anterior: a escolha de idioma vive no Dart, e
+quem monta a notificação é um processo nativo que talvez nem tenha o Dart carregado.
+Então **o app precisa gravar a escolha num lugar que o código nativo leia sozinho**,
+e regravar toda vez que ela mudar. No iOS, isso é o `UserDefaults` do App Group, que a
+extension consegue abrir. No Android, um `SharedPreferences` que o service lê antes de
+montar a notificação.
 
-  await repository.register(
-    token: token,
-    // o idioma é atributo do dispositivo, não do envio
-    locale: appLocale.current,       // pt-BR, en, zh-Hans
-    platform: currentPlatform,
-  );
-}
-```
+Por isso o `setLocale` existe no driver, e por isso ele é chamado de dois lugares:
+na inicialização do push e num listener do repositório de idioma. Se ele só rodasse
+na inicialização, quem trocasse o idioma no meio da sessão continuaria recebendo
+notificação no idioma antigo até reabrir o app.
 
-A segunda camada é a que dói: **o idioma do sistema não é o idioma do app**. Alguém
-com iPhone em inglês pode ter escolhido português no seu app, e é o português que
-ele espera ver na tela de bloqueio. Toda API nativa de formatação vai, por padrão,
-te dar o idioma do sistema.
+Esse é exatamente o mesmo problema da Live Activity, e a solução é a mesma: outro
+processo não herda nada do app, então o estado que ele precisa tem que estar em disco
+compartilhado antes de ele precisar.
 
 ## Quatro estratégias, e a pergunta que decide entre elas
 
-A pergunta não é técnica, é de propriedade: **quem é dono do texto, o servidor ou o
-app?** Tudo o mais decorre disso.
+A pergunta é de propriedade: **quem é dono do texto, o servidor ou o app?**
 
 **1. Texto pronto, no idioma registrado.** O servidor resolve a tradução e envia
-título e corpo já escritos. Simples, funciona com app encerrado, payload pequeno.
-Depende inteiramente de o locale registrado estar correto.
+título e corpo já escritos. Payload pequeno, nada de código nativo. Só que exige que o
+servidor saiba o idioma de cada aparelho, e isso quebra justamente no envio por
+tópico, que manda um payload só para milhares de aparelhos.
 
 **2. Payload multilíngue.** O servidor manda todas as línguas e o cliente escolhe:
 
 ```json
 {
   "data": {
-    "title": {
-      "pt-BR": "Seu lance foi superado",
-      "en": "You've been outbid",
-      "zh-Hans": "你的出价被超越了"
-    }
+    "title": "{\"pt\":\"Seu lance foi superado\",\"en\":\"You've been outbid\",\"es\":\"Superaron tu oferta\"}",
+    "body": "{\"pt\":\"Relógio vintage: R$ 1.850\",\"en\":\"Vintage watch: R$ 1,850\",\"es\":\"Reloj vintage: R$ 1.850\"}"
   }
 }
 ```
 
-Isso resolve o problema do idioma **sem depender do registro estar em dia**, que é a
-sua vantagem real. Cabe bem em três locales. O limite de 4 KB do APNs só começa a
-apertar quando a lista de idiomas cresce ou o corpo é longo. O custo verdadeiro não é
-tamanho: é que você transmite três versões para entregar uma, e o catálogo de texto
-passa a viver no servidor.
+O JSON vai como string porque o `data` do FCM só aceita valores string. Com três
+idiomas e frases curtas, o limite de 4 KB do APNs nem chega perto.
 
 **3. Chave e parâmetros.** O servidor envia `type`, valores e identificadores; o
-cliente monta a frase.
+cliente monta a frase com o catálogo que já tem. Dá a formatação de moeda certa por
+locale e deixa o texto versionado junto do app. Exige o mesmo código nativo da
+segunda, mais o catálogo duplicado no lado nativo, porque a extension não lê o ARB do
+Flutter.
 
-```json
-{
-  "aps": {
-    "mutable-content": 1,
-    "alert": {
-      "title": "Seu lance foi superado",
-      "body": "Toque para ver o leilão"
-    }
-  },
-  "data": {
-    "type": "bid_outbid",
-    "auctionId": "a_8123",
-    "amount": "1850.00",
-    "currency": "BRL",
-    "itemTitle": "Relógio vintage"
-  }
-}
-```
-
-Os dois blocos são obrigatórios e têm papéis diferentes. O `aps` é o que o sistema
-exibe se ninguém reescrever nada. Sem ele, o iOS trata o envio como push silencioso
-e **nada aparece na tela**. O `data` é o que o cliente usa para compor a frase final.
-
-**4. `loc-key` e `loc-args`.** A plataforma já resolve isso, e quase ninguém usa. O
-payload carrega uma chave e argumentos, e o **sistema** procura a string no bundle do
-app, sem extension nenhuma:
+**4. `loc-key` e `loc-args`.** A plataforma já resolve isso. O payload carrega uma
+chave e argumentos, e o **sistema** procura a string no bundle do app, sem extension
+nenhuma:
 
 ```json
 {
@@ -176,111 +167,228 @@ app, sem extension nenhuma:
 }
 ```
 
-No FCM o equivalente é `title_loc_key` e `body_loc_args`. É a opção mais barata de
-todas, e tem um porém que decide tudo: **ela resolve contra o idioma do bundle**, que
-é o idioma do sistema, não o que o usuário escolheu no seu app. Só funciona se o seu
-seletor de idioma alterar `AppleLanguages` no `UserDefaults`, o que a maioria dos apps
-Flutter não faz. Eles trocam o locale do lado do Dart, e o bundle nativo nem fica
-sabendo.
+No FCM o equivalente é `body_loc_key` e `body_loc_args`. A conclusão comum é que
+isso não serve para idioma escolhido no app, porque resolve contra o idioma do
+sistema. Está desatualizada. Desde o iOS 13 existe idioma por app nos Ajustes, e
+desde o Android 13 existe o `LocaleManager`, que troca o locale do app inteiro, recursos
+nativos incluídos. Nos dois casos o `loc-key` resolve no idioma do app.
+
+O porém é outro: **o seletor de idioma do app precisa usar essa API da plataforma**.
+A maioria dos apps Flutter troca o locale só do lado do Dart, e o bundle nativo nem
+fica sabendo. No iOS ainda tem um detalhe a mais: não existe API pública para o app
+mudar o próprio idioma, só para mandar o usuário até os Ajustes. Se o seletor fica
+dentro do app, o `loc-key` está fora.
 
 ---
 
-Fui pela terceira, e o critério foi a propriedade do texto. Com o app dono, a frase
-acompanha a versão instalada, não a que o servidor supõe. A formatação de moeda e de
-número sai correta por locale sem o servidor conhecer a convenção de cada país. E
-corrigir uma frase mal escrita vira um deploy de app, em vez de uma migração de
-todas as mensagens agendadas.
+O app ficou com a segunda, e o critério foi a propriedade do texto. As mensagens
+de evento são templates do servidor nos três idiomas, e campanha é escrita no
+backoffice por quem não abre o repositório. Com o servidor dono, o app não precisa de
+deploy para uma frase nova, e o servidor nunca precisa saber o idioma de ninguém: ele
+manda as três versões, e cada aparelho escolhe a sua. O registro do token no backend
+não carrega idioma nenhum, e não precisa.
 
-Se o seu caso for o oposto (muitas mensagens, mudando por campanha, escritas por
-quem não abre o repositório), o servidor deve ser dono, e a segunda estratégia
-é a mais honesta: ela entrega o idioma certo sem exigir que o registro do dispositivo
-esteja perfeito.
+A resolução no cliente é uma cadeia curta: o locale exato, depois só a língua
+(`pt-BR` vira `pt`), depois um idioma padrão, depois o primeiro valor não vazio. Vale
+deixar essa cadeia igual nas duas plataformas. Fallback diferente entre iOS e
+Android é o tipo de divergência que ninguém percebe até aparecer um idioma que o
+servidor ainda não traduz.
 
-O custo da terceira é real e vale dizer: **exige código nativo nos dois lados**, e no
-iOS exige um target novo.
+## A semana em que o payload foi e voltou
 
-## No iOS, traduzir antes de exibir exige uma extension
+Escolher a estratégia foi a parte fácil. O difícil foi o payload sobreviver às duas
+plataformas ao mesmo tempo, e isso apareceu quando o serviço de envio foi reescrito,
+no começo de 2026. O payload era um contrato implícito com o app, e em poucos dias o
+time de backend fez e desfez a mesma decisão várias vezes:
 
-Para alterar o conteúdo de uma notificação antes de ela aparecer, o payload precisa
-pedir permissão e você precisa de um Notification Service Extension:
+1. Payload só com `data`. No iOS, **nada aparecia na tela**: sem `alert`, o APNs trata
+   o envio como push silencioso, e a extension nem é chamada.
+2. Bloco `notification` de volta, com o texto em português. Aparecia, mas em
+   português para todo mundo.
+3. O JSON multilíngue dentro do bloco `notification`. No Android em segundo plano,
+   quem exibe esse bloco é o SDK, que não resolve JSON nenhum: a string crua iria
+   direto para a tela.
+4. Bloco `notification` vazio, só para forçar a entrega visível.
 
-```json
-{ "aps": { "mutable-content": 1, "alert": { "title": "…", "body": "…" } } }
-```
+E por aí foi, até a forma que ficou: `data` com o JSON multilíngue, `apns` com
+`mutable-content` e o `alert` que liga a extension, e `android` com canal, tag e
+prioridade. Cada plataforma com o seu bloco.
 
-O `alert` continua sendo o texto de reserva do exemplo anterior: se a extension
-falhar, é ele que aparece.
+O que ninguém tinha escrito em lugar nenhum é que **as duas plataformas querem
+coisas opostas do mesmo campo**. O iOS só chama a extension se houver `alert` e
+`mutable-content: 1`; sem isso, o seu código não roda. O Android faz o contrário:
+se a mensagem tem bloco `notification` e o app está em segundo plano, quem desenha é
+o SDK do Firebase, com o texto do bloco, e o service que resolve o idioma não é
+chamado. O campo que liga o seu código no iOS é o que desliga no Android.
 
-E aí você cai exatamente no mesmo problema da Live Activity: **a extension é outro
-processo e não herda o idioma escolhido no app**. A solução é a mesma: o app grava
-a escolha no App Group container, e a extension lê de lá antes de compor o texto.
+A saída é não usar o bloco de topo como se ele valesse para as duas. O FCM v1 tem
+override por plataforma: a parte visível vai em `apns`, e o Android recebe o que
+precisa para o service montar a notificação. Foi o que resolveu. O que faltou foi o
+payload virar contrato com teste. O time só escreveu um teste comparando o payload byte a byte quando trocou de
+provedor de envio, meses depois. Devia ter nascido junto com o primeiro template.
+
+## No iOS, a extension tem prazo
+
+A Notification Service Extension tem algo em torno de 30 segundos para devolver o
+conteúdo. Se não devolver, o sistema exibe o payload original. A ordem de trabalho
+dentro dela decide o que o usuário vê quando algo dá errado:
 
 ```swift
-final class NotificationService: UNNotificationServiceExtension {
-    override func didReceive(
-        _ request: UNNotificationRequest,
-        withContentHandler handler: @escaping (UNNotificationContent) -> Void
-    ) {
-        let content = request.content.mutableCopy() as! UNMutableNotificationContent
-        // idioma vem do App Group, não de Locale.current
-        let locale = SharedLocale.readFromAppGroup() ?? "en"
-        content.title = Strings.title(for: content.userInfo, locale: locale)
-        content.body  = Strings.body(for: content.userInfo, locale: locale)
-        handler(content)
+override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler handler: @escaping (UNNotificationContent) -> Void
+) {
+    self.handler = handler
+    let content = request.content.mutableCopy() as! UNMutableNotificationContent
+    self.content = content
+
+    // texto primeiro, síncrono: o idioma vem do App Group, não de Locale.current
+    let locale = SharedLocale.read() ?? Locale.preferredLanguages.first ?? "pt"
+    content.title = Localized.pick(content.userInfo["title"], locale) ?? content.title
+    content.body  = Localized.pick(content.userInfo["body"], locale) ?? content.body
+
+    // imagem depois, com prazo próprio bem abaixo do limite do sistema
+    scheduleWatchdog(after: 12) { [weak self] in self?.deliverOnce() }
+    downloadImage(from: content.userInfo) { [weak self] attachment in
+        self?.deliverOnce { $0.attachments = attachment.map { [$0] } ?? [] }
     }
+}
+
+override func serviceExtensionTimeWillExpire() {
+    deliverOnce()
 }
 ```
 
-Vale saber de antemão: se a extension estourar o tempo ou falhar, o sistema exibe o
-conteúdo original do payload. Ou seja, **mande um texto de reserva razoável no
-payload mesmo usando chaves**. Senão a falha aparece como notificação vazia.
+O texto é resolvido antes de qualquer rede. A imagem é melhor esforço: se o download
+demorar, o watchdog entrega só o texto, já no idioma certo. E existem três caminhos
+que podem chamar o `handler` (imagem pronta, watchdog, prazo do sistema), então
+`deliverOnce` precisa de trava: uma chamada só, com o conteúdo mais completo que
+existir naquele momento.
 
-No Android o caminho é mais direto, porque você já controla a exibição: centralizei
-a construção da notificação num único ponto nativo, que lê o idioma escolhido do
-armazenamento compartilhado e monta título, corpo e imagem antes de publicar no
-canal.
+A imagem baixada vai para um cache no App Group, com o nome do arquivo derivado do
+hash da URL. O mesmo item de leilão, a mesma foto, aparece em dezenas
+de notificações, e baixar de novo a cada uma gasta justamente o prazo que a extension
+não tem.
 
-## Tópico ou token: os dois, para coisas diferentes
+O `alert` do payload também é o que aparece se a extension falhar de vez, por crash
+ou memória. Por isso ele não pode ser só um marcador para o APNs aceitar a
+notificação como visível. **Mande um texto de reserva de verdade**, num idioma
+padrão; uma frase no idioma errado é melhor que uma notificação vazia.
 
-Tópico serve para o que é coletivo: "todos que acompanham este leilão". Token serve
-para o que é individual: "o seu lance foi superado". Misturar os dois é o que produz
-notificação errada para a pessoa errada.
+No Android o caminho é mais direto, porque você controla a exibição: um único ponto
+nativo lê o idioma gravado, resolve título e corpo, baixa a imagem com timeout curto e
+publica no canal certo. O canal também vem do payload: atualização silenciosa vai
+para um canal de importância diferente do alerta com som.
 
-E tópico tem uma armadilha de estado: **assinar tópico é operação de servidor, não
-de app**. Se o usuário desliga a notificação de um leilão, a fonte da verdade é o
-servidor, não a preferência local, que vira e mexe divergiu depois de reinstalar app
-ou trocar aparelho. Levei um tempo pra tratar "silenciar" e "favoritar" como
-estado remoto, e as inconsistências pararam.
+## Substituir em vez de empilhar
+
+Leilão ao vivo gera a mesma notificação várias vezes: o lance foi superado, superado
+de novo, o leilão fecha em cinco minutos, em um minuto. Ninguém quer seis
+notificações do mesmo leilão empilhadas.
+
+O payload carrega uma `tag` derivada do evento, e cada plataforma usa a tag para
+**substituir** a notificação anterior. No Android, `notify(tag, id)` com a mesma tag
+troca a que já está na bandeja. No iOS, o header `apns-collapse-id` faz o mesmo no
+lado do APNs, e a extension ainda remove as entregues com a mesma tag, que cobre o
+caso de a anterior já estar na tela.
+
+A tag é numérica por um motivo bobo e real: no primeiro plano do iOS, o app reexibe a
+mensagem como notificação local, e o id de notificação local é `int`. Uma tag que
+não converte para inteiro quebra justamente o caminho que só roda com o app aberto.
+O servidor gera a tag com hash do evento mais um deslocamento por tipo de
+notificação, para que "lance superado" e "leilão fechando" do mesmo leilão não se
+substituam um ao outro.
+
+## Tópico é estado do servidor
+
+Tópico serve para o que é coletivo ("todos que acompanham este leilão"). Token serve
+para o que é individual ("o seu lance foi superado").
+
+A armadilha é tratar assinatura de tópico como preferência local. Se o usuário
+silencia um leilão, a fonte da verdade é o servidor: preferência local diverge
+depois de reinstalar o app ou trocar de aparelho, e aí o app mostra "silenciado"
+enquanto o servidor continua enviando. É por isso que o driver não precisa de `subscribe`. O app
+registra o token e diz o que o usuário quer; quem inscreve o aparelho no tópico é o
+backend.
+
+E o token é da instalação, não do usuário. Cada reinstalação gera token novo, e o
+registro antigo fica lá. O backend precisa limpar os aparelhos antigos do mesmo
+usuário quando chega um novo. Isso apareceu da pior forma: o serviço de fan-out por
+tópico que o backend usava na época passou a ignorar todos os endpoints de um usuário
+que acumulou vários registros em poucas semanas. Nenhum erro, nenhum registro de
+falha, só silêncio. A notificação simplesmente não chegava, e só se descobriu porque o
+próprio usuário reclamou. A correção foi apagar, a cada novo registro, os aparelhos
+do mesmo usuário parados há mais de 30 dias.
+
+## Permissão concedida fora do app
+
+Esse bug foi meu. A inicialização do push pedia permissão e, se fosse negada,
+parava ali. A única reentrada era a montagem da tela inicial. Resultado: o usuário
+negava, ia nos Ajustes do sistema, ligava as notificações, voltava para o app, e nada.
+O token só era registrado no próximo cold start.
+
+A correção óbvia seria chamar a inicialização de novo quando o app volta ao primeiro
+plano. Não serve: no Android 13+, pedir a permissão de novo **reabre o diálogo do
+sistema** enquanto ela não estiver negada em definitivo. O usuário que negou uma vez
+levaria um diálogo na cara toda vez que voltasse ao app.
+
+Daí o `permissionStatus()` no driver: ele lê o estado do sistema sem nunca apresentar
+o diálogo. No retorno ao primeiro plano, o app lê o estado e só reinicializa se a
+permissão tiver sido concedida lá fora.
+
+A correção criou outro problema, e eu só vi três dias depois. Agora havia dois chamadores da
+inicialização (a tela inicial e o retorno ao primeiro plano), e eu guardei a
+inicialização num `Future` compartilhado para não rodarem em paralelo. Isso cobre
+concorrência. Não cobre re-entrada: se a inicialização falhasse depois de registrar
+os listeners, a próxima volta ao primeiro plano rodava tudo de novo e registrava
+listeners outra vez sobre os mesmos streams. Cada toque numa notificação passava a
+ser tratado duas, três, N vezes na mesma sessão. A correção foi separar o registro
+dos listeners com uma guarda própria, que só deixa registrar uma vez por vida do
+serviço.
 
 ## O payload que precisa sobreviver ao app morto
 
-O caso que quebra em produção e nunca em desenvolvimento: notificação chega, o app
+O caso que quebra em produção e nunca em desenvolvimento: a notificação chega, o app
 está encerrado, o usuário toca. O sistema inicia o app do zero, e o payload que
 motivou o toque chega antes de a árvore de widgets existir.
 
-Se você tentar navegar naquele instante, não tem para onde navegar. A solução é
-guardar o último payload de segundo plano no lado nativo e entregá-lo quando o Dart
-avisar que está pronto:
+No Android, a activity recebe o payload nos extras do `Intent`. Ela copia para o
+armazenamento local e **remove os extras do Intent**. Sem a remoção, uma recriação da
+activity (rotação, troca de tema) processa o mesmo toque de novo. Quando o Dart está
+pronto, o driver pede o payload ao nativo, e o nativo entrega e apaga. Se não houver
+nada lá, o driver cai no `getInitialMessage` do Firebase. No iOS, o plugin guarda o
+payload que veio no lançamento e entrega quando o Dart pergunta.
 
-```dart
-Future<void> onAppReady() async {
-  final pending = await driver.consumePendingOpen();
-  if (pending != null) router.handle(pending.deepLink);
-}
-```
+Entregar e apagar é o que importa. Payload que não é consumido reabre a mesma tela
+na próxima inicialização, e o usuário não entende por que o app insiste num leilão
+que já terminou.
 
-Repare no `consume`: entregar e apagar. Payload que não é consumido reabre a mesma
-tela na próxima inicialização, e o usuário não entende por que o app insiste num
-leilão que já terminou.
+Só que toque chega de três lugares sem ordem entre si: o stream de abertura do
+driver, o toque em notificação local e o payload de lançamento. Uma guarda de "já
+estou navegando" impede que dois deles empurrem duas telas. Essa guarda tinha um
+defeito clássico: era liberada no fim do caminho feliz, e alguns caminhos retornavam
+antes. Um leilão que não carregou, uma URL inválida, e a guarda ficava presa. A partir
+daí, todo toque em notificação era ignorado até o app ser reiniciado. A correção é
+a de sempre: tomar a guarda antes do primeiro `await` e soltar num `finally`.
+
+E o payload é entrada externa. Uma URL no payload que abre numa WebView precisa ser
+restrita a `https`; o resto (`intent:`, `file:`) alcança componentes e arquivos do
+próprio app. O nome do arquivo da imagem não pode vir do último segmento da URL sem
+tratamento, porque `..%2F` decodificado vira um caminho fora do diretório
+temporário. Os dois entraram na revisão de segurança do app, e os dois deveriam ter
+nascido com a feature.
 
 ## O que eu faria diferente
 
-Teria registrado o idioma no dispositivo desde o primeiro dia. Comecei mandando
-texto pronto do servidor, descobri o problema do idioma quando o app ganhou o
-segundo locale, e refazer isso depois custou uma extension nova no iOS e uma
-migração de mensagens agendadas.
+Teria escrito o payload como contrato desde o primeiro template, com um teste que
+compara o JSON exato de cada plataforma. A semana do vai e volta aconteceu porque a
+única especificação era "igual ao serviço antigo", e o serviço antigo não tinha
+teste nenhum disso.
 
-E teria escrito o driver falso antes dos drivers reais. Escrevi por último, só para
-poder testar. Depois percebi que, se tivesse escrito primeiro, ele é que teria
-definido a interface, em vez de ela ter sido definida pelo primeiro serviço de push
-que eu integrei.
+Teria separado iOS e Android no payload desde o começo, em vez de usar o bloco de
+topo como se ele significasse a mesma coisa nas duas. Ele não significa.
+
+E teria tratado a inicialização do push como algo que roda várias vezes desde o dia
+um. Eu a escrevi como "roda uma vez no começo", e os dois bugs de permissão vieram
+dessa suposição: primeiro ela não rodava de novo quando devia, depois rodava de novo
+e duplicava o que não devia.

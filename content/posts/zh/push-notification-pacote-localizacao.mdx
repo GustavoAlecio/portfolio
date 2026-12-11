@@ -1,7 +1,8 @@
 ---
 title: "把推送通知独立成包：按平台拆分的 driver，以及服务端并不知道的语言"
-summary: 为什么推送无法只在 Dart 里解决、如何把通知隔离成一个带平台 driver 与假 driver 的包，以及没人提前告诉你的那个问题：把通知翻译成用户在应用内选择的语言，而不是系统语言。
+summary: "为什么推送无法只在 Dart 里解决，如何把通知隔离成一个按平台拆分 driver 的包，以及没人提前告诉你的那个问题：在你的代码可能根本没在运行的时候，用用户在应用内选择的语言把通知送到。"
 publishedAt: "2026-06-30"
+updatedAt: "2026-12-10"
 category: arquitetura
 tags:
   - flutter
@@ -11,50 +12,58 @@ tags:
 draft: false
 ---
 
-推送通知看起来像一个功能，实际上是一条边界。它从服务端出发，穿过两个不同的平台服务，
-由在你的应用已经死掉时仍然运行的原生代码负责展示。之后，如果用户点了它，它才回到
-Dart。
+推送通知看起来是一个功能，其实是一条边界。它从服务端出发，穿过两个不同的平台服务，
+再由原生代码展示出来，而这段原生代码运行的时候，你的应用可能已经死了。只有在这之后，
+如果用户点了它，它才回到 Dart。
 
-我继续用前几篇文章里的拍卖应用。真正重要的通知是「你的出价被超越了」、「拍卖将在五分钟后
-结束」和「你赢了」。这三条都必须以用户在应用内所选择的语言送达。
+我继续沿用前几篇文章里的拍卖应用。关心的通知有三条：“你的出价被超过了”“拍卖五分钟后结束”
+和“你赢了”。三条都必须用用户在应用内选择的语言送达，而这个语言常常不是系统语言。
 
 ## 推送无法只在 Dart 里解决
 
-第一反应是去找一个用 Dart 搞定一切的包。它不存在，而原因是结构性的：**通知到达时，你的
-Dart 代码可能根本没在运行**。应用在后台是一种情况，被系统杀掉是另一种。决定屏幕上出现
-什么的是操作系统，依据是 payload 与原生代码。
+第一反应是找一个全部用 Dart 搞定的包。没有这样的包，原因是结构性的：**通知到达的时候，
+你的 Dart 代码可能并没有在运行**。屏幕上显示什么，由操作系统根据 payload 和原生代码决定。
 
-这会改变设计。与其写「一个负责推送的类」，真正有效的是一条明确的边界：Dart 声明它需要
-什么，而每个平台各自去实现。
+而且不是一个原生进程，是三个不同的地方。在 Android 上，是系统自己唤醒的
+`FirebaseMessagingService`。在 iOS 上，是 Notification Service Extension，它是另一个
+二进制文件，有自己的沙盒。还有应用本身，它可能在前台、被挂起，或者已经被终止。这几个地方
+都必须得出同一句话、同一种语言，而它们谁也看不到别人的内存。
+
+这就改变了设计。与其写“一个负责推送的类”，更可行的是一条明确的边界：Dart 声明自己需要什么，
+每个平台按自己的方式实现。
 
 ## 这个包：领域在中间，平台在两端
 
-我把通知隔离成一个独立的包，而这样的组织方式在第一次维护时就已经回本：
+2025 年 12 月我重做通知的时候，把它整个隔离成了一个独立的包，结构如下：
 
 ```
 push_notification/
-  domain/           契约、带类型的失败、通知究竟是什么
-  application/      负责编排的服务，完全不了解平台
-  infrastructure/   在后端完成设备注册
-  platform/         android_push_driver · ios_push_driver · mock_push_driver
+  domain/           契约、类型化的失败、仓库
+  application/      负责编排的服务，不感知平台
+  infrastructure/   向后端注册 token、本地通知
+  platform/         android_push_driver · ios_push_driver · noop_push_driver
 ```
 
-driver 是一个很窄的接口，而「窄」正是重点：
+driver 是和原生侧之间的契约：
 
 ```dart
-abstract interface class PushDriver {
-  Future<String?> requestToken();
-  Future<void> subscribe(String topic);
-  Future<void> unsubscribe(String topic);
-  Stream<PushOpened> get opened;
+abstract class PushDriver {
+  Future<void> initialize(String locale);
+  Future<PermissionStatus> requestPermission({bool provisional = false});
+  Future<PermissionStatus> permissionStatus();
+  Future<PushToken?> getToken();
+  Stream<RemoteMessage> onMessage();
+  Stream<Map<String, dynamic>> onMessageOpenedApp();
+  Future<Map<String, dynamic>?> initialLaunchPayload();
+  Future<void> setLocale(String locale);
 }
 ```
 
-第三个 driver，也就是那个假的，是我最想推荐的。推送是最难测的功能：需要真机、需要已授予的
-权限、需要服务端配合，还需要耐心。有了假 driver，边界之上的所有流程（订阅主题、处理点击、
-导航）都可以在几秒内测完，跑在 CI 里，完全不触碰任何原生代码。
+注意少了什么：没有 `subscribe(topic)`，而且没有它是合理的，后面我会再说。也注意多了什么：
+`setLocale` 和 `permissionStatus` 一开始并不存在。两者都是因为 bug 才加进来的，这两个 bug
+都在这篇文章里。
 
-带类型的失败带来的帮助比想象中更大：
+失败是类型化的，用一个有四种情况的 `sealed` 类：
 
 ```dart
 sealed class PushFailure {
@@ -63,194 +72,251 @@ sealed class PushFailure {
 
 final class PermissionDenied extends PushFailure {}
 final class TokenUnavailable extends PushFailure {}
-final class TopicRejected extends PushFailure {
-  const TopicRejected(this.topic);
-  final String topic;
-}
+final class InitializationFailed extends PushFailure {}
+final class UnknownPushFailure extends PushFailure {}
 ```
 
-「注册失败」对客服来说是毫无用处的信息。「权限被拒绝」和「token 不可用」是两个原因不同、
-解决方式也不同的问题。
+“注册失败”对客服来说是毫无用处的信息。“权限被拒绝”和“token 不可用”是两个原因不同、
+解法也不同的问题：一个靠把用户引导到系统设置解决，另一个是网络、Firebase 配置或者模拟器的问题。
+
+`platform` 目录里的第三个 driver 是一个 no-op：返回权限已授予、一个固定的 token，
+而且从不发出任何事件。实际上没人用它，因为它对测试没有帮助。这篇文章里的 bug 都依赖顺序：
+第一次调用时权限被拒绝、第二次被授予，`initialLaunchPayload` 抛出异常。行为固定的 driver
+复现不了任何一个场景，所以测试直接 mock `PushDriver` 契约，控制每一次返回。价值在于契约
+足够窄，十行就能 mock 出来。
 
 ## 服务端并不知道的语言
 
-这里是没人提前告诉你的那个问题，而它有两层。
+这个问题有两层。
 
-第一层：**如果用户在应用内选择了语言，服务端并不知道**，除非你告诉它。而且不要在发送
-时才告诉它。要在设备注册时连同 token 一起告诉它，并在用户切换语言时同步更新：
+第一层：**系统语言不等于应用语言**。一个人的 iPhone 设成英文，却可能在你的应用里选了葡萄牙语，
+他期待在锁屏上看到的就是葡萄牙语。而所有原生格式化 API 默认给你的都是系统语言。
 
-```dart
-Future<void> registerDevice() async {
-  final token = await driver.requestToken();
-  if (token == null) return;
+第二层是上一节的推论：语言选择存在 Dart 里，而负责组装通知的是一个原生进程，它可能根本
+没有加载 Dart。所以**应用必须把这个选择写到一个原生代码自己就能读到的地方**，并且每次变更
+都重新写入。在 iOS 上，这个地方是 App Group 的 `UserDefaults`，extension 可以打开它。
+在 Android 上，是一个 `SharedPreferences`，service 在组装通知之前先读它。
 
-  await repository.register(
-    token: token,
-    // 语言是设备的属性，而不是某一次发送的属性
-    locale: appLocale.current,       // pt-BR, en, zh-Hans
-    platform: currentPlatform,
-  );
-}
-```
+这就是 driver 里有 `setLocale` 的原因，也是它在两个地方被调用的原因：推送初始化时，以及
+语言仓库的一个监听器里。如果它只在初始化时运行，用户在会话中途换了语言，就会一直收到旧语言
+的通知，直到重新打开应用。
 
-第二层才是真正难受的：**系统语言不等于应用语言**。一个 iPhone 系统是英文的人，完全可能在
-你的应用里选择了中文，而他期望在锁屏上看到的正是中文。所有原生的格式化 API 默认给你的，
-都是系统语言。
+这和 Live Activity 是完全相同的问题，解法也一样：别的进程不会从应用继承任何东西，所以它
+需要的状态必须在它需要之前就放在共享磁盘上。
 
 ## 四种策略，以及决定取舍的那个问题
 
-这个问题不是技术问题，而是归属问题：**文案由谁拥有，服务端还是应用？** 其余的一切都由
-它推导出来。
+问题关乎归属：**文本归谁所有，服务端还是应用？**
 
-**1. 直接发送成品文案，按注册的语言。** 服务端完成翻译，把标题与正文写好后发送。简单、
-应用被杀掉时也能工作、payload 很小。但它完全依赖注册的 locale 是正确的。
+**1. 现成的文本，用已登记的语言。** 服务端完成翻译，直接发送写好的标题和正文。payload 小，
+不需要原生代码。但它要求服务端知道每台设备的语言，而这恰恰在按主题发送时失效：一个 payload
+要发给成千上万台设备。
 
-**2. 多语言 payload。** 服务端把所有语言都发过来，由客户端挑选：
+**2. 多语言 payload。** 服务端把所有语言都发过去，由客户端选择：
 
 ```json
 {
   "data": {
-    "title": {
-      "pt-BR": "Seu lance foi superado",
-      "en": "You've been outbid",
-      "zh-Hans": "你的出价被超越了"
-    }
+    "title": "{\"pt\":\"Seu lance foi superado\",\"en\":\"You've been outbid\",\"es\":\"Superaron tu oferta\"}",
+    "body": "{\"pt\":\"Relógio vintage: R$ 1.850\",\"en\":\"Vintage watch: R$ 1,850\",\"es\":\"Reloj vintage: R$ 1.850\"}"
   }
 }
 ```
 
-它解决了语言问题，而且**不依赖注册信息是否及时更新**，这正是它真正的优势。三种语言完全
-放得下。APNs 的 4 KB 限制只有在语言列表变长、或正文很长时才开始吃紧。真正的代价不是
-体积：而是你要传输三份内容才能送达一份，并且文案目录从此住在服务端。
+JSON 以字符串形式发送，因为 FCM 的 `data` 只接受字符串值。三种语言加上短句，离 APNs 的
+4 KB 上限还差得远。
 
-**3. 发送 key 与参数。** 服务端发送 `type`、数值与标识；由客户端组装句子。
+**3. 键和参数。** 服务端发送 `type`、数值和标识符；客户端用自己已有的文案目录拼出句子。
+货币格式能按 locale 正确显示，文本也随应用一起做版本管理。它需要和第二种一样的原生代码，
+外加在原生侧复制一份文案目录，因为 extension 读不了 Flutter 的 ARB。
 
-```json
-{
-  "aps": {
-    "mutable-content": 1,
-    "alert": {
-      "title": "你的出价被超越了",
-      "body": "点击查看这场拍卖"
-    }
-  },
-  "data": {
-    "type": "bid_outbid",
-    "auctionId": "a_8123",
-    "amount": "1850.00",
-    "currency": "CNY",
-    "itemTitle": "复古手表"
-  }
-}
-```
-
-这两个块都是必需的，各自承担不同的职责。`aps` 是在没有任何人改写内容时系统会展示的东西
-。缺少它，iOS 就会把这次发送当作静默推送，**屏幕上什么都不会出现**。而 `data` 是客户端
-用来组装最终文案的部分。
-
-**4. `loc-key` 与 `loc-args`。** 平台其实早就提供了解法，而几乎没有人使用。payload 携带
-一个 key 与参数，由**系统**去应用的 bundle 里查找对应字符串，完全不需要 extension：
+**4. `loc-key` 和 `loc-args`。** 平台本身就能解决这个问题。payload 携带一个键和参数，
+由**系统**在应用的 bundle 里查找字符串，完全不需要 extension：
 
 ```json
 {
   "aps": {
     "alert": {
       "loc-key": "bid_outbid_body",
-      "loc-args": ["¥1,850.00", "复古手表"]
+      "loc-args": ["R$ 1.850,00", "Relógio vintage"]
     }
   }
 }
 ```
 
-在 FCM 中对应的是 `title_loc_key` 与 `body_loc_args`。这是所有方案里成本最低的一种——
-而它有一个决定成败的前提：**它是按 bundle 的语言解析的**，也就是系统语言，而不是用户在你
-的应用里选择的语言。只有当你的语言切换器会修改 `UserDefaults` 中的 `AppleLanguages` 时它
-才成立，而大多数 Flutter 应用并不会这么做。它们只是在 Dart 侧切换 locale，原生 bundle
-对此一无所知。
+在 FCM 里，对应的是 `body_loc_key` 和 `body_loc_args`。常见的结论是：它不适用于应用内
+选择的语言，因为它按系统语言解析。这个结论已经过时了。从 iOS 13 开始，系统设置里有了按应用
+设置的语言；从 Android 13 开始，有了 `LocaleManager`，可以切换整个应用的 locale，原生资源
+也包括在内。这两种情况下，`loc-key` 都会按应用的语言解析。
+
+真正的限制在别处：**应用的语言选择器必须使用平台的这个 API**。大多数 Flutter 应用只在 Dart
+一侧切换 locale，原生 bundle 根本不知道。iOS 还多一个细节：没有公开 API 能让应用自己修改
+自己的语言，只能把用户带到系统设置。如果选择器放在应用内部，`loc-key` 就用不上。
 
 ---
 
-我选了第三种，判断标准就是文案的归属。当应用是拥有者时：句子跟随用户实际安装的版本，而不是
-服务端假设的版本；货币与数字的格式会按 locale 自动正确，服务端不需要了解每种语言的书写
-习惯；修改一句写得不好的文案，是发一个应用版本，而不是迁移所有已排期的消息。
+应用最终选了第二种，标准是文本的归属。事件消息是服务端的模板，三种语言都有；营销推送由
+不碰代码仓库的人在后台写好。服务端做主，应用就不需要为一句新文案发版，服务端也永远不需要
+知道任何人的语言：它把三个版本都发出去，每台设备自己挑。后端注册 token 时不携带任何语言
+信息，也不需要。
 
-如果你的情况正好相反（消息数量多、随活动频繁变化、而且由从不打开代码仓库的人来撰写），
-那么拥有者就应该是服务端，此时第二种策略是最诚实的选择：它能送达正确的语言，而不要求设备
-注册信息始终完美。
+客户端的解析是一条短链：先精确匹配 locale，再只看语言部分（`pt-BR` 变成 `pt`），再用默认
+语言，最后取第一个非空值。值得让两个平台的这条链保持一致。iOS 和 Android 的回退规则不同，
+是那种没人察觉的分歧，直到出现一种服务端还没翻译的语言。
 
-第三种的代价也是真实的，值得说清：**两侧都需要原生代码**，而在 iOS 上还需要一个新的
-target。
+## payload 来回反复的那一周
 
-## 在 iOS 上，展示前翻译需要一个 extension
+选策略是容易的部分。难的是让 payload 同时在两个平台上活下来，而这个问题是在 2026 年初
+重写发送服务时暴露出来的。payload 是和应用之间的一份隐式契约，短短几天里，后端团队把同一个
+决定做了又撤、撤了又做：
 
-要在通知出现之前修改它的内容，payload 必须请求许可，而你需要一个 Notification Service
-Extension：
+1. 只有 `data` 的 payload。在 iOS 上，**屏幕上什么都没出现**：没有 `alert`，APNs 就把这次
+   发送当作静默推送，extension 根本不会被调用。
+2. 把 `notification` 块加回来，文本是葡萄牙语。通知出现了，但所有人看到的都是葡萄牙语。
+3. 把多语言 JSON 放进 `notification` 块。在 Android 后台时，这个块由 SDK 展示，而 SDK
+   不解析任何 JSON：原始字符串会直接显示在屏幕上。
+4. 一个空的 `notification` 块，只为了强制可见送达。
 
-```json
-{ "aps": { "mutable-content": 1, "alert": { "title": "…", "body": "…" } } }
-```
+就这样反复，直到定下来的形态：`data` 里放多语言 JSON，`apns` 里放 `mutable-content` 和
+启用 extension 的 `alert`，`android` 里放渠道、tag 和优先级。每个平台各有自己的块。
 
-这里的 `alert` 仍然是前面示例里的兜底文案：如果 extension 失败，用户看到的就是它。
+之前没人在任何地方写下来的一点是：**两个平台对同一个字段的要求恰好相反**。iOS 只有在存在
+`alert` 和 `mutable-content: 1` 时才会调用 extension；没有它们，你的代码就不会运行。Android
+正好相反：如果消息带有 `notification` 块且应用在后台，绘制通知的是 Firebase SDK，用的是块里
+的文本，负责解析语言的 service 不会被调用。在 iOS 上启用你代码的那个字段，在 Android 上恰恰
+把它关掉了。
 
-于是你会遇到与 Live Activity 完全相同的问题：**extension 是另一个进程，不会继承应用内所
-选择的语言**。解决办法也相同：应用把这个选择写进 App Group container，extension 在组装
-文本之前从那里读取。
+出路是不再把顶层的块当成对两个平台都适用。FCM v1 支持按平台覆盖：可见部分放在 `apns` 里，
+Android 拿到 service 组装通知所需的内容。问题就是这样解决的。缺的是把 payload 变成有测试的
+契约。团队直到几个月后更换发送服务商时，才写了一个逐字节比较 payload 的测试。它本该和第一个
+模板一起诞生。
+
+## 在 iOS 上，extension 有时限
+
+Notification Service Extension 大约有 30 秒时间交回内容。超时的话，系统会显示原始 payload。
+extension 内部的工作顺序，决定了出问题时用户看到什么：
 
 ```swift
-final class NotificationService: UNNotificationServiceExtension {
-    override func didReceive(
-        _ request: UNNotificationRequest,
-        withContentHandler handler: @escaping (UNNotificationContent) -> Void
-    ) {
-        let content = request.content.mutableCopy() as! UNMutableNotificationContent
-        // 语言来自 App Group，而不是 Locale.current
-        let locale = SharedLocale.readFromAppGroup() ?? "en"
-        content.title = Strings.title(for: content.userInfo, locale: locale)
-        content.body  = Strings.body(for: content.userInfo, locale: locale)
-        handler(content)
+override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler handler: @escaping (UNNotificationContent) -> Void
+) {
+    self.handler = handler
+    let content = request.content.mutableCopy() as! UNMutableNotificationContent
+    self.content = content
+
+    // 先处理文本，同步完成：语言来自 App Group，而不是 Locale.current
+    let locale = SharedLocale.read() ?? Locale.preferredLanguages.first ?? "pt"
+    content.title = Localized.pick(content.userInfo["title"], locale) ?? content.title
+    content.body  = Localized.pick(content.userInfo["body"], locale) ?? content.body
+
+    // 再处理图片，自带一个远低于系统上限的时限
+    scheduleWatchdog(after: 12) { [weak self] in self?.deliverOnce() }
+    downloadImage(from: content.userInfo) { [weak self] attachment in
+        self?.deliverOnce { $0.attachments = attachment.map { [$0] } ?? [] }
     }
+}
+
+override func serviceExtensionTimeWillExpire() {
+    deliverOnce()
 }
 ```
 
-有一件事值得事先知道：如果 extension 超时或失败，系统会展示 payload 里原本的内容。也就是
-说，**即使你使用 key 的方案，也要在 payload 里带上一份合理的兜底文案**。否则这次失败会以
-一条空白通知的形式出现在用户眼前。
+文本在任何网络请求之前就解析好了。图片是尽力而为：下载慢的话，watchdog 只交付文本，而且
+已经是正确的语言。有三条路径可能调用 `handler`（图片就绪、watchdog、系统时限），所以
+`deliverOnce` 需要加锁：只调用一次，交付当时最完整的内容。
 
-在 Android 上路径更直接，因为展示本身就在你的掌控之中：我把通知的构建集中到了原生侧的一个
-位置，由它从共享存储读取所选语言，并在发布到通道之前组装标题、正文与图片。
+下载的图片放进 App Group 里的缓存，文件名由 URL 的哈希生成。同一件拍品、同一张照片会出现在
+几十条通知里，每次重新下载，耗掉的恰恰是 extension 最缺的时间。
 
-## 主题还是 token：两个都要，用在不同的事情上
+payload 里的 `alert` 也是 extension 彻底失败（崩溃或内存问题）时显示的内容。所以它不能只是
+一个让 APNs 把通知当作可见通知接收的占位符。**发送真正的备用文本**，用一种默认语言；语言
+不对的一句话，也好过一条空通知。
 
-主题用于集体性的内容：「所有关注这场拍卖的人」。token 用于个体性的内容：「你的出价被超越
-了」。把两者混用，就是「错误的通知发给错误的人」的来源。
+Android 上的路径更直接，因为展示由你控制：一个统一的原生入口读取已保存的语言，解析标题和正文，
+用较短的超时下载图片，再发布到正确的渠道。渠道也来自 payload：静默更新进入一个重要性不同于
+有声提醒的渠道。
 
-而主题还有一个状态陷阱：**订阅主题是服务端的操作，不是应用的操作**。如果用户静音了某场
-拍卖，事实来源是服务端，而不是本地偏好，后者在重装应用或更换设备之后总是会出现偏差。我
-花了一段时间才把「静音」和「收藏」当作远端状态来处理，之后不一致就消失了。
+## 替换而不是堆叠
+
+实时拍卖会多次产生同一条通知：你的出价被超过了，又被超过了，拍卖五分钟后结束，一分钟后结束。
+没人想要同一场拍卖的六条通知堆在一起。
+
+payload 携带一个由事件派生的 `tag`，每个平台都用这个 tag **替换**上一条通知。在 Android 上，
+用相同的 tag 调用 `notify(tag, id)`，会替换通知栏里已有的那条。在 iOS 上，`apns-collapse-id`
+头在 APNs 一侧做同样的事，extension 还会移除已送达的同 tag 通知，覆盖上一条已经显示在屏幕上
+的情况。
+
+tag 是数字，原因很傻但很真实：iOS 前台时，应用会把消息重新显示为本地通知，而本地通知的 id
+是 `int`。无法转换成整数的 tag，偏偏会弄坏只有应用打开时才会走的那条路径。服务端用事件的哈希
+加上按通知类型区分的偏移量生成 tag，这样同一场拍卖的“出价被超过”和“拍卖即将结束”就不会互相
+替换。
+
+## 主题是服务端的状态
+
+主题用于集体性的东西（“所有关注这场拍卖的人”）。token 用于个人的东西（“你的出价被超过了”）。
+
+陷阱在于把主题订阅当成本地偏好。如果用户把一场拍卖设为静音，真实来源是服务端：本地偏好在
+重装应用或换手机之后就会偏离，于是应用显示“已静音”，服务端却还在发送。这就是 driver 不需要
+`subscribe` 的原因。应用注册 token 并说明用户想要什么；把设备订阅到主题上是后端的事。
+
+而且 token 属于这次安装，不属于用户。每次重装都会生成新 token，旧的注册记录还留在那里。新设备
+到来时，后端必须清理同一用户的旧设备。这个问题是以最糟糕的方式暴露的：后端当时使用的按主题
+扇出服务，开始忽略某个用户的全部 endpoint，因为这个用户在几周内累积了好几条注册记录。没有
+错误，没有失败记录，只有沉默。通知就是收不到，直到这位用户自己来投诉才被发现。修复方式是：
+每次有新注册时，删除同一用户闲置超过 30 天的设备。
+
+## 在应用之外授予的权限
+
+这个 bug 是我的。推送初始化会请求权限，如果被拒绝，就停在那里。唯一的重入点是首页挂载。
+结果是：用户拒绝了，去系统设置里打开通知，回到应用，什么都没发生。token 要等到下一次冷启动
+才会注册。
+
+显而易见的修法是在应用回到前台时再跑一次初始化。行不通：在 Android 13+ 上，只要权限没有被
+永久拒绝，再次请求权限就会**重新弹出系统对话框**。拒绝过一次的用户，每次回到应用都会被对话框
+糊一脸。
+
+于是 driver 里有了 `permissionStatus()`：它读取系统状态，但从不弹出对话框。回到前台时，应用
+读取状态，只有在权限已经在外部被授予时才重新初始化。
+
+这个修复又制造了另一个问题，而我三天后才发现。现在初始化有了两个调用方（首页和回到前台），
+我把初始化放进一个共享的 `Future`，防止它们并行执行。这解决了并发，却没有解决重入：如果
+初始化在注册监听器之后失败，下一次回到前台会把所有步骤再跑一遍，在同样的 stream 上再注册一次
+监听器。每次点击通知，都会在同一个会话里被处理两次、三次、N 次。修复方式是把监听器注册分离出来，
+用单独的守卫保证在服务的生命周期里只注册一次。
 
 ## 必须在应用死掉之后仍然存活的 payload
 
-这个场景只在线上出问题，在开发中从不出问题：通知到达，应用已被杀掉，用户点击。系统从零
-启动应用，而触发这次点击的 payload，会在组件树存在之前就抵达。
+只在生产环境出问题、开发时从不出现的情况：通知到达，应用已被终止，用户点击。系统从零启动应用，
+而触发这次点击的 payload 比 widget 树先到。
 
-如果你在那一刻尝试导航，根本没有可以导航过去的地方。解决办法是在原生侧保存最后一次后台
-payload，并在 Dart 告知自己已就绪时再交付它：
+在 Android 上，activity 从 `Intent` 的 extras 里拿到 payload。它把 payload 复制到本地存储，
+并**从 Intent 中移除这些 extras**。不移除的话，activity 一旦重建（旋转屏幕、切换主题），就会
+再处理一次同一个点击。等 Dart 准备好，driver 向原生侧索取 payload，原生侧交出后立即删除。
+如果那里什么都没有，driver 再回退到 Firebase 的 `getInitialMessage`。在 iOS 上，插件保存
+启动时带来的 payload，等 Dart 来问时交出去。
 
-```dart
-Future<void> onAppReady() async {
-  final pending = await driver.consumePendingOpen();
-  if (pending != null) router.handle(pending.deepLink);
-}
-```
+关键是交出并删除。没有被消费的 payload 会在下次启动时重新打开同一个页面，用户完全不明白
+应用为什么总是揪着一场已经结束的拍卖不放。
 
-注意这个 `consume`：交付并清除。没有被消费的 payload 会在下次启动时再次打开同一个页面，
-而用户完全不理解应用为什么执意要打开一场已经结束的拍卖。
+只是，点击来自三个彼此没有顺序的地方：driver 的打开事件 stream、本地通知的点击，以及启动
+payload。一个“正在导航”的守卫，防止其中两个同时推入两个页面。这个守卫有一个经典缺陷：它在
+正常路径的末尾才释放，而有些路径提前返回了。一场没加载出来的拍卖、一个无效的 URL，守卫就卡住了。
+从那以后，每次点击通知都会被忽略，直到应用重启。修法还是老一套：在第一个 `await` 之前占用
+守卫，在 `finally` 里释放。
+
+而且 payload 是外部输入。payload 里的 URL 如果要在 WebView 里打开，必须限制为 `https`；
+其他协议（`intent:`、`file:`）能触及应用自己的组件和文件。图片的文件名不能不经处理就取自 URL
+的最后一段，因为 `..%2F` 解码之后会变成临时目录之外的路径。这两点都是在应用的安全审查中补上的，
+它们本该和这个功能一起诞生。
 
 ## 如果重做，我会怎么改
 
-我会从第一天起就把语言注册到设备上。我最初采用的是由服务端发送成品文案，等到应用有了第二
-种语言时才发现语言的问题，而事后重做，代价是 iOS 上一个新的 extension，以及一次对所有已
-排期消息的迁移。
+我会从第一个模板开始就把 payload 写成契约，配一个比对每个平台精确 JSON 的测试。那一周之所以
+来回反复，是因为唯一的规格是“和旧服务一样”，而旧服务对此没有任何测试。
 
-另外，我会在写真正的 driver 之前先写那个假的。我把它放到了最后才写，只为了能做测试。后来
-才意识到：如果先写它，接口就会由它来定义，而不是由我恰好第一个接入的那家推送服务来定义。
+我会从一开始就在 payload 里把 iOS 和 Android 分开，而不是把顶层的块当成在两个平台上意思相同。
+它们的意思并不相同。
+
+我还会从第一天起就把推送初始化当成会运行很多次的东西。我当初把它写成“启动时运行一次”，两个
+权限 bug 都来自这个假设：先是该再运行时没有运行，后来再运行时又重复了不该重复的东西。

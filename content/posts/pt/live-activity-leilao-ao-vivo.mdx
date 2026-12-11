@@ -1,7 +1,8 @@
 ---
 title: "Live Activity ao vivo: o que quebra e por quê"
-summary: "Oito problemas que só aparecem depois que a Live Activity está no aparelho de alguém: congelamento por estado parcial, idioma que não acompanha o app, corrida no token e relógio que não pode depender de push."
+summary: "Os problemas que só aparecem depois que a Live Activity está no aparelho de alguém: congelamento por estado parcial, idioma que não acompanha o app, token que chega com o app em segundo plano, relógio que não pode depender de push e o fim que não é fim."
 publishedAt: "2026-05-19"
+updatedAt: "2026-12-11"
 category: flutter
 tags:
   - ios
@@ -16,12 +17,12 @@ manda push e a tela de bloqueio atualiza. Funciona no simulador na primeira
 tentativa, e é aí que começa o problema: quase tudo que dá errado só aparece
 depois, num aparelho real, com dado real chegando fora de ordem.
 
-Passei alguns meses construindo Live Activities de acompanhamento em tempo real, e
-este é o inventário do que quebrou. Vou usar **um leilão ao vivo** como exemplo ao
-longo do texto. Não porque seja o app em que trabalhei, mas porque ele exercita todas
-as partes difíceis de uma vez: contagem regressiva que ganha prorrogação,
-posição do usuário entre os licitantes, lance chegando fora de ordem e uma foto de
-item que precisa aparecer numa extension.
+Passei quase um ano nisso, do primeiro protótipo até a versão nas lojas, e este é o
+inventário do que quebrou. Vou usar **um leilão ao vivo** como exemplo ao longo do
+texto. Não porque seja o app em que trabalhei, mas porque ele exercita todas as
+partes difíceis de uma vez: contagem regressiva que ganha prorrogação, posição do
+usuário entre os licitantes, lance chegando fora de ordem e uma foto de item que
+precisa aparecer numa extension.
 
 Se você nunca montou uma, o caminho de configuração, view e push está em
 [do zero até o aparelho](/blog/live-activity-flutter-do-zero). O que vem aqui é o
@@ -33,12 +34,14 @@ A divisão entre `ActivityAttributes` e `ContentState` parece organizacional e �
 econômica. Atributo é imutável depois do `request()`; content-state viaja em
 **todo** push.
 
+E viaja inteiro. Content-state é substituição: o iOS joga fora o anterior e desenha
+o que chegou. Não existe merge, então cada push precisa levar tudo que a view usa.
+
 Coloque o título do item no content-state e cada atualização de lance carrega o
-título do item. Parece inofensivo até o payload crescer e você descobrir que o
-orçamento de tamanho de um push de Live Activity é apertado. E campo imutável
-ocupando espaço em atualização de alta frequência é desperdício que cobra caro na
-hora errada, quando o leilão está fechando e a atualização é a única coisa que
-importa.
+título do item. Parece inofensivo até o payload crescer e você lembrar que o limite
+de um push de Live Activity é 4 KB. Campo imutável ocupando espaço em atualização de
+alta frequência cobra caro na hora errada, quando o leilão está fechando e a
+atualização é a única coisa que importa.
 
 ## Estado parcial congela a tela
 
@@ -47,24 +50,27 @@ menos ou um `null` inesperado, e a Live Activity simplesmente **para de atualiza
 mostra erro, não cai, não some. Congela no último estado válido, e o usuário fica
 olhando um lance que já foi superado.
 
-A correção tem duas partes. A primeira é aceitar que o payload é território hostil
-e montar o estado sobre uma baseline que vem dos atributos, que você sabe que
-existem:
+No meu caso, foi o push de encerramento. Ele saía mais enxuto, sem os dados que não
+tinham mudado, e o decode lançava `keyNotFound`. Quando o decode falha, o iOS
+descarta a atualização inteira. Resultado: justamente o "acabou" nunca chegava na
+tela.
+
+A correção tem três partes. A primeira é tratar o payload como território hostil.
+Todo campo que o servidor pode omitir vira opcional, e o `Codable` sintetizado passa
+a usar `decodeIfPresent` sozinho. O que é descritivo cai nos atributos, que você
+sabe que existem:
 
 ```swift
-extension AuctionActivityAttributes.ContentState {
-    func normalized() -> Self {
-        // campo ausente cai para um default seguro,
-        // em vez de invalidar a atualização inteira
-        Self(
-            currentBid: currentBid,
-            bidCount: bidCount,
-            myRank: myRank,
-            phase: phase,
-            closing: closing ?? .paused
-        )
-    }
+struct ContentState: Codable, Hashable {
+    let currentBid: Decimal
+    let phase: AuctionPhase
+    let closesAtEpoch: Int?
+    // sobrescreve o atributo se mudar no meio do leilão
+    let itemTitle: String?
 }
+
+// na view
+Text(context.state.itemTitle ?? context.attributes.itemTitle)
 ```
 
 A segunda é decode tolerante. Um `enum` recebendo valor que ele não conhece lança
@@ -83,6 +89,10 @@ enum AuctionPhase: String, Codable {
 }
 ```
 
+A terceira fica no servidor: mesmo com o app tolerante, mande o estado completo em
+todo push, inclusive no de encerramento. Tolerância no cliente é rede de segurança.
+O contrato continua sendo o estado inteiro.
+
 Essa é a regra geral: em Live Activity, **falhar suave é obrigatório**. Você não
 tem sessão, não tem retry visível, não tem usuário para reclamar. Tem uma tela que
 ou está certa ou está mentindo.
@@ -93,23 +103,28 @@ Se o usuário escolhe idioma dentro do app, a widget extension não sabe disso. 
 é outro processo, com o próprio bundle e a própria resolução de locale. Ela segue o
 idioma do sistema, não o seu.
 
-O caminho que funcionou foi o app escrever a escolha num arquivo dentro do App
+O caminho que funcionou para mim foi o app escrever a escolha num arquivo dentro do App
 Group container, e o widget ler de lá antes de formatar qualquer coisa:
 
 ```swift
 let group = FileManager.default.containerURL(
     forSecurityApplicationGroupIdentifier: "group.com.exemplo.leilao"
 )
+let locale = try? String(contentsOf: group!.appendingPathComponent("app_locale"))
 ```
 
+Arquivo, e não `UserDefaults` com a suite do App Group. Comecei pelo
+`UserDefaults`, e a escrita do app nem sempre chegava à extension a tempo: quem
+sincroniza preferência entre processos é o sistema, no ritmo dele. Arquivo escrito
+de forma atômica está lá na próxima leitura.
 Vale para tudo que é texto e para tudo que é número formatado, moeda inclusive.
 Descobri isso na ordem errada: traduzindo caso por caso, achando que era bug de
 string, até perceber que era bug de arquitetura.
 
-## Token tem corrida
+## O token chega quando o Flutter não está lá
 
 Cada Live Activity emite um push token próprio, assíncrono, e você precisa mandar
-esse token pro seu backend junto do identificador da activity. Duas coisas mordem
+esse token pro seu backend junto do identificador da activity. Três coisas mordem
 aqui.
 
 A primeira é corrida: o token pode chegar antes do registro terminar, ou dois
@@ -121,6 +136,15 @@ A segunda é que o token da activity não substitui o token do aparelho. Você p
 dos dois: um endereça a Live Activity, o outro identifica quem é o usuário do outro
 lado.
 
+A terceira foi a que mais doeu. Com push-to-start, quem cria a activity é o
+servidor, e o iOS acorda o app em segundo plano para entregar o token novo. Só que,
+acordado assim, o app não sobe o Flutter. Meu registro de token passava pelo Dart,
+então o token nunca chegava ao backend. A activity aparecia na tela de bloqueio e
+ficava parada na contagem regressiva, porque ninguém sabia para onde mandar as
+atualizações. Movi o envio do token para o nativo, dentro de uma background task,
+com uma fila persistida para o que falhar e reenvio quando o app volta ao primeiro
+plano. Tudo que precisa acontecer com o app fechado mora no Swift.
+
 ## O relógio não pode depender de push
 
 Contagem regressiva atualizando a cada segundo por push é impossível: você seria
@@ -128,7 +152,12 @@ limitado pelo sistema em minutos. A saída é o relógio correr **no widget**, e
 push só corrigir a âncora:
 
 ```swift
-Text(timerInterval: state.closing.range, countsDown: true)
+if let epoch = state.closesAtEpoch {
+    let closesAt = Date(timeIntervalSince1970: TimeInterval(epoch))
+    if closesAt > .now {
+        Text(timerInterval: Date.now...closesAt, countsDown: true)
+    }
+}
 ```
 
 O sistema anima isso sem custo de push. O que o push faz é dizer "a âncora mudou"
@@ -136,24 +165,54 @@ quando o leilão entra em prorrogação porque alguém deu lance nos últimos se
 Sai uma contagem contínua que continua correta mesmo se nenhuma atualização chegar
 por alguns minutos.
 
+O `if closesAt > .now` não é zelo. Um intervalo invertido, com o fim antes do
+início, derruba o processo do widget inteiro.
+
+E quando o tempo acaba e o push da prorrogação ainda não chegou? O `stale-date` no
+payload faz o iOS redesenhar no instante do fechamento, mas na prática eu vi essa
+virada atrasar uns quarenta segundos. Numa contagem regressiva, quarenta segundos de
+zero parado são uma eternidade. O que resolveu foi o servidor mandar a atualização
+no limite exato, em vez de confiar só no sistema.
+
 Cuidado com um detalhe: se o backend não marca o relógio como rodando mas o leilão
 está claramente aberto, você precisa exibir o tempo de qualquer forma. O usuário
 não quer saber da sua flag.
 
+O contrário também vale. Quando o backend congela o relógio de propósito, numa
+pausa ou numa revisão de lance, o widget precisa respeitar. Antes de eu tratar isso,
+a view derivava o tempo da âncora sem perguntar se ele devia estar parado, e a
+contagem seguia correndo sozinha até números que não existem.
+
+## O fim que não é fim
+
+"Encerrado" no backend nem sempre é final. No leilão, é o lote que fecha e reabre
+porque um lance foi contestado. Se você manda `end` no primeiro "encerrado", a
+activity some e não volta: activity encerrada não recebe mais atualização.
+
+O que funcionou foi separar as duas coisas. O "encerrado" vira uma atualização
+comum, com o resultado na tela. O `end` de verdade só sai depois de uma janela de
+carência sem reabertura, com um `dismissal-date` ancorado na hora real do
+encerramento. Ancorei primeiro na hora do envio, e o widget ficava quase o dobro do
+tempo combinado na tela de bloqueio. Sem `dismissal-date` nenhum é pior: o iOS pode
+deixar o último estado lá por horas.
+
 ## Detalhes que só aparecem no aparelho
 
 - **Imagem em extension não é imagem no app.** Foto que carrega lisa na lista do
-  app não carrega na Live Activity, porque a extension tem outro ciclo de vida
-  e orçamento. Precisou de pré-cache do lado do app, gravando no App Group antes de a
-  activity precisar.
+  app não carrega na Live Activity, porque a view da Live Activity não busca nada na
+  rede: ela desenha com o que já está no aparelho. A saída foi um push silencioso de
+  pré-cache antes do início. O app baixa as imagens para o App Group, e só alguns
+  segundos depois o servidor manda o `start`. No widget, decodifique a imagem já
+  reduzida, porque a extension tem pouca memória para gastar.
 - **O Watch cai na família `.small`.** É o mesmo layout que você já tratou
   como caso pequeno, e é onde título longo destrói a composição. Quebra de linha e
   auto-scale não são refinamento, são requisito.
 - **Nome de usuário é imprevisível.** Linha de evento com nome completo estoura;
   abreviar é regra, não exceção.
-- **Encerrar é parte do ciclo de vida.** Se o usuário sai da tela, a activity
-  precisa terminar. Sem isso ela fica na tela de bloqueio depois de perder sentido,
-  e Live Activity zumbi é pior que Live Activity nenhuma.
+- **Encerrar é parte do ciclo de vida.** Se o usuário deixa de seguir o leilão, a
+  activity termina na hora, com dispensa imediata. Sem isso ela fica na tela de
+  bloqueio depois de perder sentido, e Live Activity zumbi é pior que Live Activity
+  nenhuma.
 - **Tap precisa levar a algum lugar.** Deep link roteando para aquele item
   específico, não para a home.
 
@@ -163,6 +222,15 @@ Começaria pelo estado, não pela UI. Passei tempo ajustando layout de tela de
 bloqueio antes de ter o modelo de dados tolerante, e todo bug sério que apareceu
 depois era de estado, não de composição. Live Activity é, essencialmente, um
 problema de sincronização com uma tela pequena em cima.
+
+Começaria pelo nativo. A primeira versão era dirigida pelo Dart, com o Swift só
+desenhando. Funcionou até eu precisar que tudo acontecesse com o app fechado. Aí
+reescrevi o ciclo de vida inteiro em Swift, e o Dart ficou com o que é dele: a
+preferência do usuário e a navegação.
+
+Montaria o replay de eventos reais no primeiro mês, e não no último. Bug de Live
+Activity depende de ordem e de tempo. Esperar o próximo evento ao vivo para
+reproduzir um é jogar a semana fora.
 
 E escreveria a documentação antes. A parte que mais economizou tempo do time não
 foi código: foi um documento explicando o contrato entre backend, app e widget, com

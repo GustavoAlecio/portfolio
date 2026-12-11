@@ -1,7 +1,8 @@
 ---
 title: "Live Activities in production: what breaks and why"
-summary: "Eight problems that only show up once the Live Activity is on someone's device: freezing on partial state, a widget that ignores the app's language, a token race, and a clock that can't depend on push."
+summary: "The problems that only show up once the Live Activity is on someone's device: freezing on partial state, a language that doesn't follow the app, a token that arrives while the app is in the background, a clock that can't depend on push, and an end that isn't the end."
 publishedAt: "2026-05-19"
+updatedAt: "2026-12-11"
 category: flutter
 tags:
   - ios
@@ -16,11 +17,12 @@ push, and the lock screen updates. It works in the simulator on the first try, a
 that's exactly where the trouble starts: almost everything that goes wrong only
 shows up later, on a real device, with real data arriving out of order.
 
-I spent a few months building real-time tracking Live Activities, and this is the
-inventory of what broke. I'll use **a live auction** as the running example. Not
-because it's the app I worked on, but because it exercises every hard part at once:
-a countdown that can be extended, the user's rank among bidders, bids arriving out
-of order, and an item photo that has to render inside an extension.
+I spent almost a year on this, from the first prototype to the version in the
+stores, and this is the inventory of what broke. I'll use **a live auction** as the
+running example. Not because it's the app I worked on, but because it exercises
+every hard part at once: a countdown that gets extended, the user's position among
+bidders, bids arriving out of order, and an item photo that has to show up inside
+an extension.
 
 If you've never built one, the setup, view and push path is in
 [from zero to device](/en/blog/live-activity-flutter-do-zero). What follows is what
@@ -29,43 +31,51 @@ that article doesn't tell you.
 ## Whatever you put in content state, you pay for on every push
 
 The split between `ActivityAttributes` and `ContentState` looks organizational and
-is actually economic. Attributes are immutable after `request()`; content state
-travels in **every** push.
+is economic. Attributes are immutable after `request()`; content state travels in
+**every** push.
 
-Put the item title in the content state and every bid update carries the item title.
-That looks harmless until the payload grows and you find out the size budget for a
-Live Activity push is tight. And shipping immutable fields inside
-high-frequency updates is waste you pay for at the worst possible moment, while the
-auction is closing and the update is the only thing that matters.
+And it travels whole. Content state is a replacement: iOS throws away the previous
+one and draws what arrived. There's no merge, so every push has to carry everything
+the view uses.
+
+Put the item title in the content state and every bid update carries the item
+title. That looks harmless until the payload grows and you remember the limit for a
+Live Activity push is 4 KB. An immutable field taking up space in a high-frequency
+update costs you at the wrong moment, when the auction is closing and the update is
+the only thing that matters.
 
 ## Partial state freezes the screen
 
-This was the worst one. The server sends an incomplete content state, with one field
-missing or an unexpected `null`, and the Live Activity simply **stops updating**. No
-error, no crash, it doesn't disappear. It freezes on the last valid state, and the
-user stares at a bid that was already outbid.
+This was the worst one. The server sends an incomplete content state, with one
+field missing or an unexpected `null`, and the Live Activity simply **stops
+updating**. No error, no crash, it doesn't disappear. It freezes on the last valid
+state, and the user stares at a bid that has already been beaten.
 
-The fix has two parts. First, accept that the payload is hostile territory and build
-state on top of a baseline you know exists:
+In my case, it was the closing push. It went out leaner, without the data that
+hadn't changed, and the decode threw `keyNotFound`. When the decode fails, iOS
+discards the whole update. The result: the "it's over" update was exactly the one
+that never reached the screen.
+
+The fix has three parts. The first is treating the payload as hostile territory.
+Every field the server may omit becomes optional, and the synthesized `Codable`
+starts using `decodeIfPresent` on its own. Anything descriptive goes into the
+attributes, which you know exist:
 
 ```swift
-extension AuctionActivityAttributes.ContentState {
-    func normalized() -> Self {
-        // a missing field falls back to a safe default,
-        // instead of invalidating the whole update
-        Self(
-            currentBid: currentBid,
-            bidCount: bidCount,
-            myRank: myRank,
-            phase: phase,
-            closing: closing ?? .paused
-        )
-    }
+struct ContentState: Codable, Hashable {
+    let currentBid: Decimal
+    let phase: AuctionPhase
+    let closesAtEpoch: Int?
+    // overrides the attribute if it changes mid-auction
+    let itemTitle: String?
 }
+
+// in the view
+Text(context.state.itemTitle ?? context.attributes.itemTitle)
 ```
 
-Second, tolerant decoding. An `enum` receiving a value it doesn't know throws and
-takes the update down with it:
+The second is tolerant decoding. An `enum` receiving a value it doesn't know throws
+and takes the update down with it:
 
 ```swift
 enum AuctionPhase: String, Codable {
@@ -80,84 +90,150 @@ enum AuctionPhase: String, Codable {
 }
 ```
 
+The third lives on the server: even with a tolerant app, send the full state in
+every push, including the closing one. Client-side tolerance is a safety net. The
+contract is still the whole state.
+
 That's the general rule: in a Live Activity, **failing softly is mandatory**. You
 have no session, no visible retry, no user to complain. You have a screen that is
 either right or lying.
 
 ## The widget doesn't speak the app's language
 
-If the user picks a language inside the app, the widget extension has no idea. It's
-a separate process, with its own bundle and its own locale resolution. It follows
-the system language, not yours.
+If the user picks a language inside the app, the widget extension has no idea.
+It's a separate process, with its own bundle and its own locale resolution. It
+follows the system language, not yours.
 
-What worked was having the app write that choice to a file inside the App Group
-container, and the widget read it before formatting anything:
+What worked for me was having the app write that choice to a file inside the App
+Group container, and the widget read it from there before formatting anything:
 
 ```swift
 let group = FileManager.default.containerURL(
-    forSecurityApplicationGroupIdentifier: "group.com.example.auction"
+    forSecurityApplicationGroupIdentifier: "group.com.exemplo.leilao"
 )
+let locale = try? String(contentsOf: group!.appendingPathComponent("app_locale"))
 ```
 
+A file, and not `UserDefaults` with the App Group suite. I started with
+`UserDefaults`, and the app's write didn't always reach the extension in time: the
+system is what syncs preferences between processes, at its own pace. A file written
+atomically is there on the next read.
 It applies to everything textual and everything formatted, currency included. I
 found this out in the wrong order: translating case by case, assuming it was a
 string bug, until I realized it was an architecture bug.
 
-## Tokens race
+## The token arrives when Flutter isn't there
 
 Every Live Activity emits its own push token, asynchronously, and you have to send
-that token to your backend along with the activity identifier. Two things bite here.
+that token to your backend along with the activity identifier. Three things bite
+here.
 
-First, the race: the token can arrive before registration finishes, or two tokens can
-land almost together. Serializing mutations of that state on the main thread and
-**keying replay by `activityId`** rather than by auction id solves it. The same
-auction can have more than one activity over a day.
+The first is a race: the token can arrive before registration finishes, or two
+tokens can land almost together. Serializing mutations of that state on the main
+thread and **keying replay by `activityId`**, not by the auction id, solves it. The
+same auction can have more than one activity over the course of a day.
 
-Second, the activity token does not replace the device token. You need both: one
-addresses the Live Activity, the other identifies who the user is on the other end.
+The second is that the activity token doesn't replace the device token. You need
+both: one addresses the Live Activity, the other identifies who the user is on the
+other end.
+
+The third hurt the most. With push-to-start, the server creates the activity, and
+iOS wakes the app in the background to deliver the new token. But when it's woken
+that way, the app doesn't start Flutter. My token registration went through Dart,
+so the token never reached the backend. The activity showed up on the lock screen
+and sat stuck on the countdown, because nobody knew where to send the updates. I
+moved token delivery to native code, inside a background task, with a persisted
+queue for whatever fails and a resend when the app comes back to the foreground.
+Everything that has to happen with the app closed lives in Swift.
 
 ## The clock can't depend on push
 
-A countdown updating every second over push is impossible. The system would throttle
-you within minutes. The answer is to let the clock run **inside the widget**, and let
-push only correct the anchor:
+A countdown updating every second over push is impossible: the system would
+throttle you within minutes. The way out is to let the clock run **in the widget**,
+and let push only correct the anchor:
 
 ```swift
-Text(timerInterval: state.closing.range, countsDown: true)
+if let epoch = state.closesAtEpoch {
+    let closesAt = Date(timeIntervalSince1970: TimeInterval(epoch))
+    if closesAt > .now {
+        Text(timerInterval: Date.now...closesAt, countsDown: true)
+    }
+}
 ```
 
 The system animates that at no push cost. What push does is say "the anchor moved"
-when the auction goes into extension because someone bid in the last seconds. The
-result is a continuous countdown that stays correct even if no update arrives for a
-few minutes.
+when the auction goes into extension because someone bid in the last seconds. You
+get a continuous countdown that stays correct even if no update arrives for a few
+minutes.
 
-Watch out for one detail: if the backend doesn't flag the clock as running while the
-auction is clearly open, you still need to display the time. The user doesn't care
+The `if closesAt > .now` isn't excess caution. An inverted range, with the end
+before the start, takes down the entire widget process.
+
+And when time runs out and the extension push hasn't arrived yet? The `stale-date`
+in the payload makes iOS redraw at the moment of closing, but in practice I saw that
+switch lag by about forty seconds. In a countdown, forty seconds stuck at zero is an
+eternity. What fixed it was having the server send the update at the exact
+deadline, instead of relying on the system alone.
+
+Watch out for one detail: if the backend doesn't flag the clock as running but the
+auction is clearly open, you need to show the time anyway. The user doesn't care
 about your flag.
+
+The reverse holds too. When the backend freezes the clock on purpose, during a pause
+or a bid review, the widget has to respect it. Before I handled that, the view
+derived the time from the anchor without asking whether it should be stopped, and
+the countdown kept running on its own into numbers that don't exist.
+
+## The end that isn't the end
+
+"Closed" on the backend isn't always final. In the auction, it's the lot that
+closes and reopens because a bid was disputed. If you send `end` on the first
+"closed", the activity disappears and doesn't come back: an ended activity no
+longer receives updates.
+
+What worked was separating the two. "Closed" becomes a regular update, with the
+result on screen. The real `end` only goes out after a grace window with no
+reopening, with a `dismissal-date` anchored to the actual closing time. I first
+anchored it to the send time, and the widget stayed on the lock screen for almost
+twice the agreed time. No `dismissal-date` at all is worse: iOS may leave the last
+state there for hours.
 
 ## Details that only surface on a device
 
 - **An image in an extension is not an image in the app.** A photo that loads
-  smoothly in an app list won't load in the Live Activity, because the extension
-  has a different lifecycle and budget. It needed pre-caching on the app side, writing into
-  the App Group before the activity ever needs it.
-- **Watch lands on the `.small` family.** It's the same layout you already
-  treated as the small case, and it's where a long title destroys the composition.
-  Line breaking and auto-scaling aren't polish, they're a requirement.
+  smoothly in the app's list won't load in the Live Activity, because the Live
+  Activity view doesn't fetch anything from the network: it draws with what's
+  already on the device. The way out was a silent pre-cache push before the start.
+  The app downloads the images into the App Group, and only a few seconds later
+  does the server send the `start`. In the widget, decode the image already
+  downsized, because the extension has little memory to spare.
+- **Watch lands on the `.small` family.** It's the same layout you already treated
+  as the small case, and it's where a long title destroys the composition. Line
+  breaking and auto-scaling aren't polish, they're a requirement.
 - **Usernames are unpredictable.** An event row with a full name overflows;
   abbreviating is the rule, not the exception.
-- **Ending is part of the lifecycle.** If the user leaves the screen, the activity has
-  to end. Otherwise it lingers on the lock screen after it stopped meaning anything,
-  and a zombie Live Activity is worse than none.
-- **Taps have to go somewhere.** A deep link routing to that specific item, not to the
-  home tab.
+- **Ending is part of the lifecycle.** If the user stops following the auction, the
+  activity ends right away, with immediate dismissal. Without that it lingers on
+  the lock screen after it stopped meaning anything, and a zombie Live Activity is
+  worse than none.
+- **Taps have to go somewhere.** A deep link routing to that specific item, not to
+  the home tab.
 
 ## What I'd do differently
 
-I'd start with state, not UI. I spent time tuning lock screen layout before having a
-tolerant data model, and every serious bug that showed up afterwards was about state,
-not composition. A Live Activity is essentially a synchronization problem with a small
-screen on top.
+I'd start with state, not UI. I spent time tuning lock screen layout before having
+a tolerant data model, and every serious bug that showed up afterwards was about
+state, not composition. A Live Activity is essentially a synchronization problem
+with a small screen on top.
+
+I'd start native. The first version was driven by Dart, with Swift only drawing. It
+worked until I needed everything to happen with the app closed. Then I rewrote the
+whole lifecycle in Swift, and Dart kept what belongs to it: the user's preferences
+and navigation.
+
+I'd build replay of real events in the first month, not the last. Live Activity
+bugs depend on order and timing. Waiting for the next live event to reproduce one
+is throwing the week away.
 
 And I'd write the documentation first. The thing that saved the team the most time
 wasn't code: it was a document explaining the contract between backend, app and

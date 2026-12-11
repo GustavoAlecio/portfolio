@@ -1,7 +1,8 @@
 ---
 title: "Live Activities in a Flutter app: from zero to device"
-summary: "The full path: widget extension target, App Group, the state contract, the lock screen and Dynamic Island views, and how to start, update over APNs and end it from Dart."
+summary: "The full path: widget extension target, App Group, the state contract, the lock screen and Dynamic Island view, and how to start with push-to-start, update over APNs and end without leaving an orphaned widget."
 publishedAt: "2026-05-12"
+updatedAt: "2026-12-11"
 category: flutter
 tags:
   - ios
@@ -12,26 +13,29 @@ draft: false
 ---
 
 Live Activities have no official Flutter plugin, and that's less scary than it
-sounds: the work is a platform channel and a SwiftUI widget. What actually trips
-people up is how much configuration has to be right **before** the first line of
-code does anything.
+sounds: the work is a platform channel and a SwiftUI widget. What's confusing is
+how much configuration has to be right **before** the first line of code works.
 
 I'll use a **live auction** as the example: a rising bid, the user's rank among
-bidders, and a countdown that can be extended. It works for anything a user wants to
-follow without opening the app.
+bidders, and a countdown that can get extended. It works for anything a user wants
+to follow without opening the app.
 
 ## 1. The setup that comes before code
 
-Four things in the iOS project, none of them optional:
+Four things in the iOS project, and none of them is optional:
 
-- **A Widget Extension target.** This is where the Live Activity's SwiftUI lives. It
-  isn't your app, but a separate process, with its own bundle identifier, suffixed
-  from the main one.
+- **A Widget Extension target.** This is where the Live Activity's SwiftUI lives.
+  It isn't your app but a separate process, with its own bundle identifier,
+  suffixed from the main one.
 - **An App Group on both targets.** It's the only file channel between app and
   widget. You'll need it more than you expect.
 - **`NSSupportsLiveActivities`** set to `true` in the app's `Info.plist`.
-- **Push capability**, if you'll update from a server, which you will for anything
-  real-time.
+- **Push capability**, if you'll update from a server, which is the case for
+  anything real-time.
+
+And a fifth, if the event changes several times a minute:
+`NSSupportsLiveActivitiesFrequentUpdates`. Without it, the system starts holding
+back updates much sooner than you'd expect.
 
 Before calling any API, confirm the user allows it:
 
@@ -39,14 +43,14 @@ Before calling any API, confirm the user allows it:
 guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
 ```
 
-This can be `false` because of a user setting, and ignoring that return value is the
-silliest cause of "it doesn't work on my iPhone".
+This can be `false` because of a user setting, and ignoring that return value is
+the silliest cause of "it doesn't work on my iPhone".
 
 ## 2. The state contract
 
 `ActivityAttributes` is immutable once the activity starts. `ContentState` is what
-push updates. The split is permanent, so it's worth two minutes of thought: what the
-auction **is** goes in attributes, what **happens** in it goes in state.
+push updates. The split is permanent, so it's worth two minutes of thought: what
+the auction **is** goes in attributes, what **happens** in it goes in state.
 
 ```swift
 import ActivityKit
@@ -56,8 +60,9 @@ struct AuctionActivityAttributes: ActivityAttributes {
         let currentBid: Decimal
         let bidCount: Int
         let myRank: Int?
-        let phase: String
-        let closesAt: Date?
+        let phase: AuctionPhase
+        // Unix epoch in seconds, not Date
+        let closesAtEpoch: Int?
     }
 
     let auctionId: String
@@ -65,6 +70,17 @@ struct AuctionActivityAttributes: ActivityAttributes {
     let sellerName: String
 }
 ```
+
+Note that the closing time is an `Int`, not a `Date`. The content-state that
+arrives by push is decoded with the default `Codable` strategy, and the default
+`Date` counts **seconds since January 1, 2001**. Send an ISO string and decoding
+fails. Send a Unix epoch into a `Date` field and the auction closes 31 years in the
+future. With a Unix epoch in an integer, converted in the view with
+`Date(timeIntervalSince1970:)`, neither happens.
+
+`AuctionPhase` is an enum with a fallback `unknown` case. In the
+[next article](/en/blog/live-activity-leilao-ao-vivo) I tell the story of the
+freeze that taught me to put that case in every enum that comes from the server.
 
 ## 3. The view
 
@@ -78,18 +94,10 @@ import WidgetKit
 struct AuctionActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AuctionActivityAttributes.self) { context in
-            // lock screen and banner
-            VStack(alignment: .leading, spacing: 4) {
-                Text(context.attributes.itemTitle)
-                    .lineLimit(1)
-                Text(context.state.currentBid, format: .currency(code: "USD"))
-                    .monospacedDigit()
-                if let rank = context.state.myRank {
-                    Text("your rank: \(rank)")
-                }
-            }
-            .padding()
-            .activityBackgroundTint(.black.opacity(0.6))
+            // lock screen, banner and .small family
+            AuctionLockScreenView(context: context)
+                .activityBackgroundTint(.black.opacity(0.6))
+                .widgetURL(URL(string: "leilao://auction/\(context.attributes.auctionId)"))
 
         } dynamicIsland: { context in
             DynamicIsland {
@@ -97,71 +105,83 @@ struct AuctionActivityWidget: Widget {
                     Text(context.attributes.itemTitle).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.currentBid, format: .currency(code: "USD"))
+                    Text(context.state.currentBid, format: .currency(code: "BRL"))
                         .monospacedDigit()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("\(context.state.bidCount) bids")
+                    Text("\(context.state.bidCount) lances")
                 }
             } compactLeading: {
                 Image(systemName: "hammer.fill")
             } compactTrailing: {
-                Text(context.state.currentBid, format: .currency(code: "USD"))
+                Text(context.state.currentBid, format: .currency(code: "BRL"))
                     .monospacedDigit()
             } minimal: {
                 Image(systemName: "hammer.fill")
             }
         }
+        .supplementalActivityFamilies([.small])
     }
 }
 ```
 
-Two things that save rework: use `monospacedDigit()` on any number that changes, or
-the layout jumps on every bid; and handle the `.small` family from the start, because
-that's what shows up on Watch.
+Two things that save rework: use `monospacedDigit()` on any number that changes,
+or the layout jumps on every bid; and handle the `.small` family from the start,
+because that's what shows up on Watch.
+
+Since iOS 18 this is opt-in. Without `.supplementalActivityFamilies([.small])`, the
+activity simply doesn't appear in the Watch Smart Stack or in CarPlay, and nobody
+tells you. Inside the view, `@Environment(\.activityFamily)` tells you which layout
+to draw.
 
 ## 4. Start, update and end on the native side
 
-A small manager covers the whole lifecycle:
+A Live Activity can start in two ways. The app requests it with
+`Activity.request()`, but only while it's open. Or the server starts it with
+**push-to-start** (iOS 17.2+), with the app closed. For the auction the user
+followed in the morning that opens at 8 p.m., only the second one works. The app
+just needs to have registered the start token beforehand.
+
+A simple manager covers the whole lifecycle:
 
 ```swift
+extension Data {
+    var hexString: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+@MainActor
 final class LiveActivityManager {
-    private var activity: Activity<AuctionActivityAttributes>?
-
-    func start(auctionId: String, title: String, seller: String) throws {
-        let attributes = AuctionActivityAttributes(
-            auctionId: auctionId, itemTitle: title, sellerName: seller
-        )
-        let initial = AuctionActivityAttributes.ContentState(
-            currentBid: 0, bidCount: 0, myRank: nil,
-            phase: "scheduled", closesAt: nil
-        )
-
-        activity = try Activity.request(
-            attributes: attributes,
-            content: .init(state: initial, staleDate: nil),
-            pushType: .token           // updates come from the server
-        )
-    }
-
-    func observeToken() async {
-        guard let activity else { return }
-        for await data in activity.pushTokenUpdates {
-            let token = data.map { String(format: "%02x", $0) }.joined()
-            // send it to the backend along with the activityId
-            await register(token: token, activityId: activity.id)
+    func observePushToStartToken() async {
+        for await data in Activity<AuctionActivityAttributes>.pushToStartTokenUpdates {
+            await registerPushToStart(token: data.hexString)
         }
     }
 
-    func end() async {
-        await activity?.end(nil, dismissalPolicy: .immediate)
+    func observeActivities() async {
+        for await activity in Activity<AuctionActivityAttributes>.activityUpdates {
+            Task { await observeToken(of: activity) }
+        }
+    }
+
+    private func observeToken(of activity: Activity<AuctionActivityAttributes>) async {
+        // pushTokenUpdates doesn't replay a token that was already emitted
+        if let token = activity.pushToken {
+            await register(token: token.hexString, activityId: activity.id)
+        }
+        for await data in activity.pushTokenUpdates {
+            await register(token: data.hexString, activityId: activity.id)
+        }
     }
 }
 ```
 
-Note `pushType: .token`: that's what makes iOS emit a push token specific to that
-activity. Without it you can only update from inside the open app, which is
-useless for anything live.
+Every activity, whether started by the app or by the server, emits its own push
+token. That token is what addresses updates to that activity, and without it you
+can only update from inside the open app, which is useless for anything live.
+
+The `activity.pushToken` read before the loop is there for a reason. If the
+observer arrives after the token was emitted, `pushTokenUpdates` doesn't deliver
+that token again. The activity sits on screen, looking good, with no address.
 
 ## 5. The channel to Dart
 
@@ -171,18 +191,24 @@ On the Flutter side, a `MethodChannel` and nothing more exotic:
 class LiveActivityChannel {
   static const _channel = MethodChannel('app/live_activity');
 
-  Future<void> start(Auction auction) => _channel.invokeMethod('start', {
-        'auctionId': auction.id,
-        'title': auction.item.title,
-        'seller': auction.seller.name,
-      });
+  Future<void> endAll() => _channel.invokeMethod('endAll');
 
-  Future<void> end() => _channel.invokeMethod('end');
+  Stream<LiveActivityToken> get tokens => const EventChannel('app/live_activity/tokens')
+      .receiveBroadcastStream()
+      .map(LiveActivityToken.fromMap);
 }
 ```
 
-Call `start` when the user enters the auction and `end` when they leave. A Live
-Activity that outlives its meaning is worse than none.
+With push-to-start, Dart barely starts anything. It records the user's interest in
+the auction, by following or favoriting it, and the server decides when the
+activity starts. What's left for the channel is forwarding tokens and ending
+everything on logout.
+
+And ending has nothing to do with leaving the screen. A Live Activity exists
+precisely so you can follow along with the app closed. It ends when the auction
+ends, or when the user stops following. A Live Activity that outlives its meaning
+is worse than none, and one that disappears when the user locks the phone is
+useless too.
 
 ## 6. Updating over APNs
 
@@ -191,7 +217,7 @@ own headers:
 
 ```http
 apns-push-type: liveactivity
-apns-topic: com.example.auction.push-type.liveactivity
+apns-topic: com.exemplo.leilao.push-type.liveactivity
 apns-priority: 10
 ```
 
@@ -202,35 +228,69 @@ And the payload carries the whole `content-state`, not a delta:
   "aps": {
     "timestamp": 1786500000,
     "event": "update",
+    "stale-date": 1786500660,
     "content-state": {
       "currentBid": 1850.00,
       "bidCount": 34,
       "myRank": 2,
       "phase": "extended",
-      "closesAt": "2026-08-10T20:31:00Z"
+      "closesAtEpoch": 1786500660
     }
   }
 }
 ```
 
-`event` accepts `update` and `end`. The `timestamp` is required, and it's what lets
-iOS discard updates that arrive out of order, which happens more than you'd like.
+`event` accepts `start`, `update` and `end`. The `timestamp` is required, and it's
+what lets iOS discard updates that arrive out of order, which happens more than
+you'd like.
+
+Three fields decide whether the widget behaves:
+
+- **`stale-date`** marks when the content becomes old. The system redraws the
+  activity at that moment even without a new push, which helps flip the state
+  right when the countdown ends.
+- **`dismissal-date`**, on `end`, says when the widget leaves the lock screen.
+  Without it, iOS may leave the last state there for hours.
+- **`apns-priority`**. Priority 5 weighs less on the push budget, but with the
+  iPhone idle on the lock screen I saw priority 5 updates held back for more than
+  three minutes. Anything that changes the screen goes at 10. Priority 5 is for
+  what can wait.
+
+To start with push-to-start, the payload goes to the start token and carries the
+attributes too:
+
+```json
+{
+  "aps": {
+    "timestamp": 1786498200,
+    "event": "start",
+    "attributes-type": "AuctionActivityAttributes",
+    "attributes": { "auctionId": "a_8123", "itemTitle": "Relógio vintage", "sellerName": "Ana" },
+    "content-state": { "currentBid": 0, "bidCount": 0, "phase": "scheduled", "closesAtEpoch": 1786500000 },
+    "alert": { "title": "Leilão começando", "body": "Relógio vintage abre em 30 minutos" }
+  }
+}
+```
 
 ## 7. Testing
 
 The simulator helps with layout and lies about everything else. Two things worth
 building before you need them:
 
-- **A simulation script** that fires the sequence of states a real session produces:
-  a bid, being outbid, an extension in the last seconds, closing. Faster than waiting
-  for a real auction to happen.
-- **Logging on the widget side**, because the extension doesn't show up in the app's
-  console, and you'll spend a while convinced the push never arrived when it arrived
-  and got discarded.
+- **A replay of real events.** Take the sequence a real auction produced (opening,
+  bids, being outbid, an extension in the last seconds, closing) and send it to a
+  real iPhone through the sandbox APNs, sped up: an hour of auction in six minutes.
+  Then inject what the server will one day send wrong: a phase the app doesn't
+  know, a minimal content-state, an old `timestamp`, a payload over 4 KB. It's
+  faster than waiting for the next auction, and it's the only way to reproduce last
+  week's bug.
+- **Logging on the widget side**, because the extension doesn't show up in the
+  app's console, and you'll spend a while convinced the push never arrived when it
+  arrived and got discarded.
 
 ---
 
-That's the happy path. What it doesn't cover is what happens when the payload arrives
-incomplete, when the widget ignores the language chosen in the app, or when the clock
-has to run without push. That's where the real work is. I wrote that inventory up
-in [what breaks and why](/en/blog/live-activity-leilao-ao-vivo).
+That's the happy path. What it doesn't cover is what happens when the payload
+arrives incomplete, when the widget ignores the language chosen in the app, or when
+the clock has to run without push. That's where the real work is. I wrote that
+inventory up in [what breaks and why](/en/blog/live-activity-leilao-ao-vivo).

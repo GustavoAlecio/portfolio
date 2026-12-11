@@ -1,7 +1,8 @@
 ---
 title: "Live Activity em app Flutter: do zero até o aparelho"
-summary: "O caminho completo: target de widget extension, App Group, o contrato de estado, a view de tela de bloqueio e Dynamic Island, e como iniciar, atualizar por APNs e encerrar a partir do Dart."
+summary: "O caminho completo: target de widget extension, App Group, o contrato de estado, a view de tela de bloqueio e Dynamic Island, e como iniciar por push-to-start, atualizar por APNs e encerrar sem deixar widget órfão."
 publishedAt: "2026-05-12"
+updatedAt: "2026-12-11"
 category: flutter
 tags:
   - ios
@@ -32,6 +33,10 @@ Quatro coisas no projeto iOS, e nenhuma delas é opcional:
 - **Capability de push** se você for atualizar por servidor, que é o caso de
   qualquer coisa em tempo real.
 
+E uma quinta, se o evento muda várias vezes por minuto:
+`NSSupportsLiveActivitiesFrequentUpdates`. Sem ela, o sistema começa a segurar
+atualização bem antes do que você imagina.
+
 Antes de chamar qualquer API, confirme que o usuário permite:
 
 ```swift
@@ -55,8 +60,9 @@ struct AuctionActivityAttributes: ActivityAttributes {
         let currentBid: Decimal
         let bidCount: Int
         let myRank: Int?
-        let phase: String
-        let closesAt: Date?
+        let phase: AuctionPhase
+        // época Unix em segundos, não Date
+        let closesAtEpoch: Int?
     }
 
     let auctionId: String
@@ -64,6 +70,17 @@ struct AuctionActivityAttributes: ActivityAttributes {
     let sellerName: String
 }
 ```
+
+Repare que o fechamento é um `Int`, e não um `Date`. O content-state que chega por
+push é decodificado com a estratégia padrão do `Codable`, e o `Date` padrão conta
+**segundos desde 1º de janeiro de 2001**. Mande uma string ISO e o decode falha.
+Mande época Unix num campo `Date` e o leilão fecha 31 anos no futuro. Com época
+Unix num inteiro, convertida na view com `Date(timeIntervalSince1970:)`, nenhum dos
+dois acontece.
+
+O `AuctionPhase` é um enum com um caso `unknown` de reserva. No
+[artigo seguinte](/blog/live-activity-leilao-ao-vivo) eu conto o congelamento que
+me ensinou a colocar esse caso em todo enum que vem do servidor.
 
 ## 3. A view
 
@@ -77,18 +94,10 @@ import WidgetKit
 struct AuctionActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AuctionActivityAttributes.self) { context in
-            // tela de bloqueio e banner
-            VStack(alignment: .leading, spacing: 4) {
-                Text(context.attributes.itemTitle)
-                    .lineLimit(1)
-                Text(context.state.currentBid, format: .currency(code: "BRL"))
-                    .monospacedDigit()
-                if let rank = context.state.myRank {
-                    Text("sua posição: \(rank)")
-                }
-            }
-            .padding()
-            .activityBackgroundTint(.black.opacity(0.6))
+            // tela de bloqueio, banner e família .small
+            AuctionLockScreenView(context: context)
+                .activityBackgroundTint(.black.opacity(0.6))
+                .widgetURL(URL(string: "leilao://auction/\(context.attributes.auctionId)"))
 
         } dynamicIsland: { context in
             DynamicIsland {
@@ -111,6 +120,7 @@ struct AuctionActivityWidget: Widget {
                 Image(systemName: "hammer.fill")
             }
         }
+        .supplementalActivityFamilies([.small])
     }
 }
 ```
@@ -119,48 +129,58 @@ Duas coisas que economizam retrabalho: use `monospacedDigit()` em qualquer núme
 que muda, senão o layout dança a cada lance; e trate a família `.small` desde o
 começo, porque é ela que aparece no Watch.
 
+Desde o iOS 18 isso é opt-in. Sem `.supplementalActivityFamilies([.small])`, a
+activity simplesmente não aparece no Smart Stack do Watch nem no CarPlay, e
+ninguém te avisa. Dentro da view, `@Environment(\.activityFamily)` diz qual layout
+desenhar.
+
 ## 4. Iniciar, atualizar e encerrar do lado nativo
+
+Uma Live Activity pode começar de dois jeitos. O app pede com `Activity.request()`,
+mas só se estiver aberto. Ou o servidor inicia por **push-to-start** (iOS 17.2+),
+com o app fechado. Para o leilão que o usuário seguiu de manhã e que abre às 20h,
+só o segundo serve. O app precisa apenas ter registrado o token de início antes.
 
 Um gerenciador simples cobre o ciclo de vida inteiro:
 
 ```swift
+extension Data {
+    var hexString: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+@MainActor
 final class LiveActivityManager {
-    private var activity: Activity<AuctionActivityAttributes>?
-
-    func start(auctionId: String, title: String, seller: String) throws {
-        let attributes = AuctionActivityAttributes(
-            auctionId: auctionId, itemTitle: title, sellerName: seller
-        )
-        let initial = AuctionActivityAttributes.ContentState(
-            currentBid: 0, bidCount: 0, myRank: nil,
-            phase: "scheduled", closesAt: nil
-        )
-
-        activity = try Activity.request(
-            attributes: attributes,
-            content: .init(state: initial, staleDate: nil),
-            pushType: .token           // atualização vem do servidor
-        )
-    }
-
-    func observeToken() async {
-        guard let activity else { return }
-        for await data in activity.pushTokenUpdates {
-            let token = data.map { String(format: "%02x", $0) }.joined()
-            // manda para o backend junto do activityId
-            await register(token: token, activityId: activity.id)
+    func observePushToStartToken() async {
+        for await data in Activity<AuctionActivityAttributes>.pushToStartTokenUpdates {
+            await registerPushToStart(token: data.hexString)
         }
     }
 
-    func end() async {
-        await activity?.end(nil, dismissalPolicy: .immediate)
+    func observeActivities() async {
+        for await activity in Activity<AuctionActivityAttributes>.activityUpdates {
+            Task { await observeToken(of: activity) }
+        }
+    }
+
+    private func observeToken(of activity: Activity<AuctionActivityAttributes>) async {
+        // pushTokenUpdates não repete um token já emitido
+        if let token = activity.pushToken {
+            await register(token: token.hexString, activityId: activity.id)
+        }
+        for await data in activity.pushTokenUpdates {
+            await register(token: data.hexString, activityId: activity.id)
+        }
     }
 }
 ```
 
-Note o `pushType: .token`: é o que faz o iOS emitir um push token específico
-daquela activity. Sem isso, você só consegue atualizar de dentro do app aberto,
-o que é inútil para qualquer coisa ao vivo.
+Cada activity, iniciada pelo app ou pelo servidor, emite um push token próprio.
+É ele que endereça as atualizações daquela activity, e sem ele você só consegue
+atualizar de dentro do app aberto, o que é inútil para qualquer coisa ao vivo.
+
+O `activity.pushToken` lido antes do loop está ali por um motivo. Se o observer
+chega depois de o token ter sido emitido, `pushTokenUpdates` não entrega esse token
+de novo. A activity fica na tela, bonita, e sem endereço.
 
 ## 5. O canal com o Dart
 
@@ -170,18 +190,23 @@ Do lado Flutter, um `MethodChannel` e nada mais exótico:
 class LiveActivityChannel {
   static const _channel = MethodChannel('app/live_activity');
 
-  Future<void> start(Auction auction) => _channel.invokeMethod('start', {
-        'auctionId': auction.id,
-        'title': auction.item.title,
-        'seller': auction.seller.name,
-      });
+  Future<void> endAll() => _channel.invokeMethod('endAll');
 
-  Future<void> end() => _channel.invokeMethod('end');
+  Stream<LiveActivityToken> get tokens => const EventChannel('app/live_activity/tokens')
+      .receiveBroadcastStream()
+      .map(LiveActivityToken.fromMap);
 }
 ```
 
-Chame `start` quando o usuário entrar no leilão e `end` quando ele sair. Live
-Activity que continua depois de perder sentido é pior que nenhuma.
+Com push-to-start, o Dart quase não inicia nada. Ele registra o interesse do
+usuário no leilão, que é seguir ou favoritar, e o servidor decide quando a activity
+começa. Pro canal sobra encaminhar token e encerrar tudo no logout.
+
+E encerrar não tem nada a ver com sair da tela. Live Activity existe justamente pra
+acompanhar com o app fechado. Ela termina quando o leilão termina, ou quando o
+usuário deixa de seguir. Live Activity que continua depois de perder sentido é pior
+que nenhuma, e a que some quando o usuário bloqueia o celular também não serve pra
+nada.
 
 ## 6. Atualizar por APNs
 
@@ -201,29 +226,62 @@ E o payload carrega o `content-state` inteiro, não um delta:
   "aps": {
     "timestamp": 1786500000,
     "event": "update",
+    "stale-date": 1786500660,
     "content-state": {
       "currentBid": 1850.00,
       "bidCount": 34,
       "myRank": 2,
       "phase": "extended",
-      "closesAt": "2026-08-10T20:31:00Z"
+      "closesAtEpoch": 1786500660
     }
   }
 }
 ```
 
-`event` aceita `update` e `end`. O `timestamp` é obrigatório e serve para o iOS
-descartar atualização que chega fora de ordem, o que acontece mais do que você
+`event` aceita `start`, `update` e `end`. O `timestamp` é obrigatório e serve para o
+iOS descartar atualização que chega fora de ordem, o que acontece mais do que você
 gostaria.
+
+Três campos decidem se o widget se comporta bem:
+
+- **`stale-date`** marca a partir de quando o conteúdo é velho. O sistema redesenha
+  a activity nesse instante mesmo sem push novo, o que ajuda a virar o estado na
+  hora em que a contagem acaba.
+- **`dismissal-date`**, no `end`, diz quando o widget sai da tela de bloqueio. Sem
+  ele, o iOS pode deixar o último estado lá por horas.
+- **`apns-priority`**. A 5 pesa menos no orçamento de push, só que com o iPhone
+  parado na tela de bloqueio eu vi atualização em prioridade 5 ficar retida por
+  mais de três minutos. Tudo que muda a tela vai em 10. A 5 fica para o que pode
+  esperar.
+
+Para iniciar por push-to-start, o payload vai para o token de início e carrega os
+atributos também:
+
+```json
+{
+  "aps": {
+    "timestamp": 1786498200,
+    "event": "start",
+    "attributes-type": "AuctionActivityAttributes",
+    "attributes": { "auctionId": "a_8123", "itemTitle": "Relógio vintage", "sellerName": "Ana" },
+    "content-state": { "currentBid": 0, "bidCount": 0, "phase": "scheduled", "closesAtEpoch": 1786500000 },
+    "alert": { "title": "Leilão começando", "body": "Relógio vintage abre em 30 minutos" }
+  }
+}
+```
 
 ## 7. Testar
 
 Simulador ajuda no layout e mente sobre o resto. Duas coisas que valem montar
 antes de precisar:
 
-- **Script de simulação**, disparando a sequência de estados que uma sessão real
-  produz: lance, ultrapassagem, prorrogação nos últimos segundos, encerramento. É
-  mais rápido que esperar um leilão de verdade acontecer.
+- **Um replay de eventos reais.** Pegue a sequência que um leilão de verdade
+  produziu (abertura, lances, ultrapassagem, prorrogação nos últimos segundos,
+  encerramento) e mande para um iPhone real pelo APNs de sandbox, acelerado: uma
+  hora de leilão em seis minutos. Depois injete o que o servidor um dia vai mandar
+  errado: fase que o app não conhece, content-state mínimo, `timestamp` antigo,
+  payload acima de 4 KB. É mais rápido que esperar o próximo leilão, e é o único
+  jeito de reproduzir o bug da semana passada.
 - **Log do lado do widget**, porque a extension não aparece no console do app e
   você vai passar um tempo achando que o push não chegou quando ele chegou e foi
   descartado.

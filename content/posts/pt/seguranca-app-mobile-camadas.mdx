@@ -2,6 +2,7 @@
 title: "Segurança em app mobile: ofuscação é o começo, não a defesa"
 summary: Pinning SPKI com dono e alerta, atestação de dispositivo com escopo escolhido, contrato de env em vez de desversionar arquivo, e por que ofuscar sem runbook de desofuscação é sabotar seu eu do futuro.
 publishedAt: "2026-06-16"
+updatedAt: "2026-12-11"
 category: seguranca
 tags:
   - flutter
@@ -75,11 +76,30 @@ e escapa da configuração do HTTP:
 ```dart
 // o pin é da chave pública (SPKI), não do certificado:
 // rotação de certificado com a mesma chave não derruba o app
-final pins = <String>[
-  'sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', // atual
-  'sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=', // reserva
-];
+const pins = {
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', // atual
+  'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=', // reserva
+};
+
+HttpClient pinnedHttpClient() {
+  // contexto sem raízes confiáveis: toda conexão cai no callback,
+  // e quem decide é o hash da SPKI
+  return HttpClient(context: SecurityContext())
+    ..badCertificateCallback = (cert, host, port) =>
+        pins.contains(spkiSha256Base64(cert.der));
+}
+
+// REST
+dio.httpClientAdapter = IOHttpClientAdapter(createHttpClient: pinnedHttpClient);
+
+// WebSocket: o mesmo cliente, senão o socket escapa do pinning
+IOWebSocketChannel.connect(uri, customClient: pinnedHttpClient());
 ```
+
+O `spkiSha256Base64` é a parte chata: extrair a SPKI do DER do certificado e tirar
+o SHA-256 dela. Escrevi na mão, com um parser ASN.1, e deu umas vinte linhas. O que
+importa mesmo é REST e WebSocket saírem da mesma fábrica de cliente. Socket com
+cliente próprio é o que fica de fora do pinning sem ninguém perceber.
 
 Duas coisas fazem a diferença entre pinning que protege e pinning que causa
 incidente:
@@ -154,10 +174,6 @@ Cada permissão declarada é superfície de ataque, motivo de recusa em revisão
 loja e linha na tela de privacidade. E no iOS, texto de justificativa vago é
 rejeição. Escrever bem essas strings é trabalho de segurança e de aprovação ao mesmo
 tempo.
-
-Mesmo raciocínio para conteúdo sensível em tela: em telas que mostram dado
-financeiro do usuário, ocultar o conteúdo quando o sistema sinaliza captura de tela
-é barato e evita o vazamento mais banal que existe: o print compartilhado em grupo.
 
 ## O que eu faria diferente
 

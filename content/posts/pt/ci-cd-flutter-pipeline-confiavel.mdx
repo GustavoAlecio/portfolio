@@ -1,7 +1,8 @@
 ---
 title: "CI/CD de app Flutter: do build manual ao pipeline em que você confia"
-summary: "O que um pipeline mobile precisa impedir antes de precisar fazer: portão de versão, assinatura sem segredo em máquina de ninguém, toolchain fixada inteira e por que símbolo de ofuscação é parte do artefato."
+summary: "O que um pipeline mobile precisa impedir antes de precisar fazer: portão de versão contra a loja, assinatura sem segredo em máquina de ninguém, toolchain fixada inteira, símbolo de ofuscação como parte do artefato, e os passos que ficam verdes sem ter feito nada."
 publishedAt: "2026-06-02"
+updatedAt: "2026-12-10"
 category: infra
 tags:
   - flutter
@@ -9,18 +10,24 @@ tags:
   - github-actions
   - ios
   - android
-draft: false
+draft: true
 ---
 
 Publicar app mobile à mão tem um jeito característico de dar errado: nunca no
-build, sempre depois. O artefato sai, sobe pra loja, e três dias depois alguém
-descobre que aquela versão foi compilada com a chave de outro ambiente, ou que o
-número de build repetiu, ou que o relatório de crash chegou ilegível porque o
-símbolo de ofuscação ficou na máquina de quem rodou.
+build, sempre depois. O artefato sai, sobe pra loja, e só lá alguém descobre que o
+número de build repetiu, que aquela versão foi compilada com a configuração de outro
+ambiente, ou que o relatório de crash chega ilegível porque o símbolo de ofuscação
+ficou na máquina de quem rodou.
 
-Reconstruí a entrega de um app Flutter do zero por causa disso. Vou usar o mesmo
-app de leilão dos artigos anteriores como exemplo: Android e iOS, três ambientes,
-GitHub Actions para validação e Codemagic para os builds que precisam de macOS.
+Reconstruí a entrega de um app Flutter por causa disso, em 2026. Uso o app de leilão
+dos artigos anteriores como exemplo: Android e iOS, três ambientes, GitHub Actions
+para validar pull request e Codemagic para os builds que precisam de macOS.
+
+Não cheguei nessa divisão de primeira. Em abril reestruturei tudo em GitHub Actions,
+build de loja incluído. Em uma semana publiquei meia dúzia de correções no próprio
+workflow, e boa parte delas está neste artigo. Em maio os builds de loja foram para o
+Codemagic, em YAML versionado no repositório, e o GitHub Actions ficou com o que
+roda em pull request.
 
 ## O pipeline existe para impedir, não para fazer
 
@@ -32,116 +39,169 @@ eficiência.
 O valor está nos portões. Todo passo que **recusa** avançar é o que transforma
 entrega em processo confiável. O resto é conveniência.
 
-## O portão da versão
+## O portão da versão compara com a loja
 
-O portão que mais me economizou tempo é o mais simples de todos: se a versão no
-`pubspec.yaml` não subiu em relação ao que já está publicado, o build não começa.
+O portão que mais me economizou tempo: se o build number do `pubspec.yaml` não for
+maior que o maior já publicado, o build não começa.
+
+A primeira versão desse portão que todo mundo escreve compara com um arquivo no
+repositório, a "última versão publicada". Ele mente no primeiro dia em que alguém
+publica por fora do pipeline, ou esquece de atualizar o arquivo. A única fonte que
+não mente é a própria loja. O Codemagic tem uma CLI que pergunta ao Google Play o
+maior build number em qualquer trilha:
 
 ```yaml
-- name: Validar bump de versão
+- name: Validar build number contra a loja
   script: |
     set -euo pipefail
-    atual=$(grep '^version:' pubspec.yaml | awk '{print $2}')
-    publicada=$(cat .ci/last-published)
-    if [ "$atual" = "$publicada" ]; then
-      echo "versão $atual já publicada — suba o pubspec antes"
+    build=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
+    publicado=$(google-play get-latest-build-number \
+      --package-name "$PACKAGE_NAME" \
+      --tracks internal alpha beta production \
+      --credentials=@env:GCLOUD_SERVICE_ACCOUNT_CREDENTIALS)
+
+    if [ -z "$publicado" ]; then
+      echo "não consegui ler o build number da loja; não sigo sem ele"
+      exit 1
+    fi
+    if [ "$build" -le "$publicado" ]; then
+      echo "build $build não é maior que o publicado ($publicado)"
       exit 1
     fi
 ```
 
-Parece burocracia até você contar o custo do contrário: build de app com iOS e
-Android leva dezenas de minutos, e descobrir versão repetida **na validação da
-loja** significa perder o ciclo inteiro. Falhar em dez segundos é melhor que
-falhar em quarenta minutos.
+Parece burocracia até você contar o custo do contrário: o build de iOS e Android leva
+mais de vinte minutos, e descobrir build number repetido **no upload para a loja**
+significa perder o ciclo inteiro. Falhar em dez segundos é melhor que falhar em vinte
+minutos.
 
-Repare no `set -euo pipefail`. Volto nele no fim.
+Repare no `-z`. Ele está ali por causa de um bug meu. Na primeira versão, eu passava o
+JSON da service account direto no `--credentials`. A CLI espera um caminho ou base64,
+não o JSON cru, e em vez de falhar ela devolvia string vazia. O `[ "$build" -le "" ]`
+dá erro de expressão, o erro dentro do `if` vira "falso", e o portão deixava passar.
+**O portão passava justamente quando não conseguia verificar nada.** O `@env:` resolveu
+a credencial; o `-z` é o que faz o portão falhar fechado se aquilo quebrar de novo
+por qualquer outro motivo.
+
+Cada ambiente tem o próprio arquivo de versão, porque dev e staging publicam na
+trilha interna com uma numeração que não pode colidir com a de produção. O portão de
+dev e staging olha só a trilha interna; o de produção olha todas.
 
 ## Assinatura não pode morar na máquina de ninguém
 
 Enquanto a chave de assinatura Android está no notebook de alguém, você não tem
-pipeline. Tem uma pessoa. E aquele mesmo notebook é o único lugar onde a release
+pipeline. Tem uma pessoa. E aquele mesmo notebook é o único lugar de onde a release
 sai.
 
-O caminho que funcionou foi guardar o keystore cifrado no próprio repositório e
-decifrar no runner, com a senha vindo do cofre de variáveis:
+O caminho que funcionou foi guardar o keystore, as propriedades dele e a credencial
+da Play num zip cifrado com GPG dentro do próprio repositório, e decifrar no runner
+com a senha vindo do grupo de variáveis do CI:
 
 ```yaml
 - name: Decifrar chaves de assinatura Android
   script: |
     set -euo pipefail
-    gpg --batch --yes --passphrase "$KEYSTORE_PASSPHRASE" \
-        --decrypt --output android/app/upload.keystore \
-        android/app/upload.keystore.gpg
+    gpg --quiet --batch --yes --decrypt \
+        --passphrase="$ANDROID_KEYS_PASSPHRASE" \
+        --output android/keys.zip android/keys.zip.gpg
+    (cd android && unzip -o keys.zip)
 ```
 
-Aqui mora uma pegadinha que me custou uma tarde: **a imagem macOS do Codemagic não
-vem com GPG**. O passo falha com "command not found" numa etapa que funcionava
-localmente, e a mensagem não sugere em nada que o problema é o runner. Instalar o
-GPG virou o primeiro passo do workflow.
+Aqui mora uma pegadinha: **a imagem macOS do Codemagic não vem com GPG**. O passo
+falha com "command not found" numa etapa que funcionava localmente, e a mensagem não
+sugere em nada que o problema é o runner. Instalar o GPG, se ele não existir, virou o
+primeiro passo do workflow.
 
-No iOS a história é diferente porque a Apple já resolveu isso do lado dela: perfil
-e certificado vêm do serviço de assinatura, e o que você configura é acesso, não
-arquivo.
+No iOS a Apple resolve a parte do arquivo: com uma chave da API do App Store Connect,
+o CI busca certificado e perfil na hora, e o que você configura é acesso. O detalhe que
+me pegou foi outro: o app tem dois bundle IDs, o principal e o da Notification
+Service Extension, e a assinatura automática do Codemagic assume um só. A saída foi
+buscar os perfis dos dois explicitamente num script e aplicar ao projeto.
 
 ## Fixe a toolchain inteira, não metade
 
-Este é o erro que eu cometi e mantive por tempo demais:
+A configuração ficou assim, e ficou assim até eu sair:
 
 ```yaml
 environment:
-  flutter: 3.32.1      # fixado
-  cocoapods: 1.15.2    # fixado
+  flutter: 3.41.4      # fixado
+  cocoapods: 1.16.2    # fixado
   xcode: latest        # ...e aqui mora a surpresa
 ```
 
 Fixar Flutter e CocoaPods e deixar o Xcode em `latest` significa que o seu build
-reproduzível é reproduzível até a Apple lançar uma versão nova. Aí, numa
-terça-feira qualquer, sem nenhum commit seu, o pipeline quebra, e você vai
-procurar o culpado no seu próprio código.
+reproduzível é reproduzível até a Apple lançar uma versão nova. Aí, numa terça-feira
+qualquer, sem nenhum commit seu, o pipeline quebra, e você vai procurar o culpado no
+seu próprio código.
 
 Ou você fixa tudo e assume o custo de atualizar deliberadamente, ou deixa tudo
-flutuando e assume que quebra às vezes. O meio é o pior dos dois: quebra sem
-aviso e você não desconfia da causa.
+flutuando e assume que quebra às vezes. O meio é o pior dos dois: quebra sem aviso e
+você não desconfia da causa.
 
 ## Três ambientes: duplicação honesta
 
-Tenho três workflows quase idênticos, `deploy-dev`, `deploy-stg` e `deploy-prod`, e
-não parametrizei em um só de propósito.
+São workflows quase idênticos, `deploy-dev`, `deploy-stg` e `deploy-prod`, mais um
+`deploy-ios-stg` que entrou depois para publicar só o iOS no TestFlight. Não unifiquei
+em um só de propósito.
 
-A tentação de unificar é forte, e o preço aparece rápido: um workflow
-parametrizado por ambiente acumula condicional, e condicional em pipeline é o
-lugar mais caro para se ter um `if` errado. Errar um `if` num teste dá build
-vermelho; errar num pipeline de release publica ambiente errado na loja.
+A tentação de unificar é forte, e o preço aparece rápido: um workflow parametrizado
+por ambiente acumula condicional, e condicional em pipeline é o lugar mais caro para
+se ter um `if` errado. Errar um `if` num teste dá build vermelho; errar num pipeline
+de release publica ambiente errado na loja.
 
-Duplicação de configuração não é duplicação de conhecimento. Prefiro três arquivos
+Duplicação de configuração não é duplicação de conhecimento. Prefiro quatro arquivos
 que eu leio de cima a baixo do que um arquivo que eu preciso simular na cabeça.
 
-Onde eu **não** duplico é no que produz o artefato: build de AAB, build de APK
-universal e build de IPA são o mesmo script chamado com parâmetro diferente. O APK
-universal existe porque teste interno e distribuição fora da loja precisam dele. O AAB
-é o que vai pra Play Store, mas ele não instala em aparelho de QA.
+Todos rodam só em disparo manual, e nenhum publica direto para o usuário: o Android vai
+para a trilha interna da Play e o iOS para o TestFlight. Promover para produção é uma
+decisão de pessoa, não do pipeline. O APK universal sai
+junto do AAB porque teste interno e distribuição fora da loja precisam dele; o AAB é
+o que vai para a Play, mas não instala em aparelho de QA.
 
 ## Símbolo de ofuscação é parte do artefato
 
-Se você ofusca o build, e deveria, o relatório de crash chega inútil sem o mapa de
-símbolos. Empacotar esse mapa junto do artefato de cada release é o que
-separa "temos ofuscação" de "temos ofuscação e ainda conseguimos depurar".
+Os builds de produção saem com `--obfuscate` e `--split-debug-info`:
+
+```yaml
+- name: Build Android (AAB)
+  script: |
+    flutter build appbundle --release --flavor prod -t lib/main_prod.dart \
+      --obfuscate --split-debug-info=build/symbols/android
+```
+
+O `--obfuscate` troca nomes de classe e método do código Dart por identificadores sem
+sentido. O `--split-debug-info` tira os símbolos de depuração do binário e grava num
+diretório à parte. Os dois andam juntos: ofuscar sem separar os símbolos não é aceito
+pelo Flutter, e separar sem guardar o diretório é jogar fora a única chave que traduz
+o stack trace de volta.
+
+Por isso o diretório vira artefato da release, empacotado com o build number no nome,
+ao lado do `mapping.txt` do R8 e dos dSYMs do iOS:
 
 ```yaml
 artifacts:
   - build/app/outputs/bundle/**/*.aab
+  - build/app/outputs/**/mapping.txt
   - build/ios/ipa/*.ipa
-  - build/symbols/**            # sem isso, crash de release é adivinhação
+  - build/ios/archive/Runner.xcarchive/dSYMs/*.dSYM.zip
+  - output/symbols/*.tar.gz       # símbolos Dart, um por plataforma e build
 ```
 
-Descobri a importância disso na ordem errada, olhando uma pilha de stack trace
-sem nome de método algum.
+O workflow anterior, montado na interface do Codemagic, ofuscava e não guardava os
+símbolos. Ofuscação sem símbolo guardado é um crash de produção que ninguém mais
+consegue ler.
+
+Guardar resolve a leitura à mão, com `flutter symbolize` e o arquivo daquela release.
+Não resolve o painel. No iOS, uma fase de build do Xcode sobe os dSYMs para o
+Crashlytics. Os símbolos Dart são outra coisa: o Crashlytics só desofusca os frames de
+Dart se receber esse diretório, com `firebase crashlytics:symbols:upload`. Esse passo
+devia estar no pipeline, logo depois do build, e não estava.
 
 ## Teste só o que mudou
 
-Em repositório com mais de uma aplicação, rodar a suíte inteira em todo PR é
-desperdício que vira hábito e depois vira lentidão aceita. Um job de detecção na
-frente resolve:
+Num monorepo de outro cliente, com API, web e app no mesmo repositório, rodar a suíte
+inteira em todo PR era desperdício que vira hábito e depois vira lentidão aceita. Um
+job de detecção na frente resolve:
 
 ```yaml
 jobs:
@@ -149,14 +209,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       api: ${{ steps.filter.outputs.api }}
-      app: ${{ steps.filter.outputs.app }}
+      web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
           filters: |
             api: ['apps/api/**', 'packages/shared/**']
-            app: ['apps/app/**', 'packages/shared/**']
+            web: ['apps/web/**', 'packages/shared/**']
 
   test-api:
     needs: changes
@@ -165,15 +225,17 @@ jobs:
     steps: [...]
 ```
 
-Note que `packages/shared` aparece nos dois filtros. Fronteira compartilhada
-dispara os dois lados, e isso é intencional: o custo de rodar demais é minutos, o custo
-de rodar de menos é bug em produção.
+Note que `packages/shared` aparece nos dois filtros. Fronteira compartilhada dispara os
+dois lados, e isso é intencional: o custo de rodar demais é minutos, o custo de rodar
+de menos é bug em produção.
+
+No app Flutter a ideia é a mesma, um nível abaixo: a lista de arquivos do PR vira a
+lista de pacotes afetados, e só eles rodam teste.
 
 ## Infra: `plan` no PR, `apply` no botão
 
-Para o que é infraestrutura, o mesmo pipeline tem dois gatilhos diferentes de
-propósito: `terraform plan` roda automático no pull request, e `apply` só em
-disparo manual.
+No mesmo monorepo, a infraestrutura tem dois gatilhos diferentes de propósito:
+`terraform plan` roda automático no pull request, e `apply` só em disparo manual.
 
 ```yaml
 on:
@@ -187,33 +249,47 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
 ```
 
-Automação de `apply` em merge parece elegante e é como se destrói banco de
-produção às seis da tarde de uma sexta.
+`apply` automático no merge parece elegante, e é assim que se destrói banco de produção
+às seis da tarde de uma sexta.
 
-## Pipeline é código e falha como código
+## Verde sem ter feito nada
 
-Duas correções que eu tive que publicar às pressas no meu próprio workflow de
-release, e que valem mais que qualquer conselho genérico:
+As correções que eu tive que publicar às pressas no meu próprio workflow de release,
+na semana do GitHub Actions, valem mais que qualquer conselho genérico.
 
-**Faltou identidade do git.** O workflow criava commit de bump de versão e falhava
+**Faltou identidade do git.** O workflow criava o commit de bump de versão e falhava
 porque o runner não tem `user.name` configurado. Óbvio depois, invisível antes.
 
-**Faltou `pipefail`.** Um passo usava `algo | grep padrão` e seguia adiante em
-sucesso mesmo quando o comando da esquerda falhava. Em shell, o código de saída de um
-pipe é o do último comando. O pipeline passava verde num passo que não
-tinha feito nada.
+**O `pipefail` que eu não sabia que estava ligado.** Um passo calculava os pacotes
+alterados com `git diff | grep '^packages/' | ...`. No GitHub Actions, o shell bash
+padrão já roda com `-eo pipefail`. Quando o PR não mexia em nenhum pacote, o `grep`
+não achava nada e saía com código 1, o `pipefail` propagava, e o passo derrubava a
+release inteira. `grep` sem resultado não é erro, mas o shell não sabe disso. A
+correção foi um `|| true` no lugar certo, e a lição foi saber com que flags o meu
+script roda antes de escrever o script.
 
-A conclusão é chata e verdadeira: script de pipeline merece o mesmo cuidado que
-código de produção. `set -euo pipefail` no topo de todo passo, e desconfiança
-permanente de qualquer passo que "passou" rápido demais.
+**Job pulado não é job que falhou.** Os jobs de deploy dependiam de jobs anteriores
+via `needs`, e um deles podia ser pulado por condição. No GitHub Actions, se um job
+em `needs` é pulado, os dependentes também são, a menos que a condição comece com
+`always()`. O workflow terminava verde, sem erro, e não tinha publicado nada. A
+correção foi `always()` e checar explicitamente o `result` de cada dependência.
+
+Junte isso com o portão que passava quando a credencial falhava, e o padrão fica
+claro: o perigo em pipeline não é o passo vermelho, que todo mundo vê. É o verde que
+não fez nada. Script de pipeline merece o mesmo cuidado que código de produção, e
+desconfiança permanente de qualquer passo que "passou" rápido demais.
 
 ## O que eu faria diferente
 
-Começaria pelos portões, não pelos builds. Passei os primeiros dias fazendo o
-build funcionar no runner, que é a parte divertida, e só depois pensei no que o
-pipeline deveria recusar. A ordem inversa teria evitado dois releases errados que
-o portão de versão pegaria de graça.
+Começaria pelos portões, não pelos builds. Passei os primeiros dias fazendo o build
+funcionar no runner, que é a parte divertida, e só depois pensei no que o pipeline
+deveria recusar. E escreveria cada portão para falhar fechado desde a primeira versão:
+se não consegue verificar, não deixa passar.
 
-E mediria antes. Não dá pra saber se a entrega melhorou sem saber quanto tempo ela
-levava e quantas etapas dependiam de alguém lembrar de algo. Eu não tinha isso
-anotado, e por isso hoje só consigo dizer que ficou melhor. Não consigo mostrar.
+Teria colocado o upload dos símbolos para o Crashlytics no mesmo passo que gera os
+símbolos. Guardar o arquivo foi metade do trabalho.
+
+E mediria antes. O número que eu tenho é de cadência: a publicação foi de cerca de uma
+para 1,7 versão por mês. O que eu não anotei foi quanto tempo cada release levava e
+quantas etapas dependiam de alguém lembrar de algo, e é isso que mostraria onde o
+ganho realmente veio.
