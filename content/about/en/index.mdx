@@ -1,9 +1,10 @@
 ---
-lede: "Mobile engineer specialized in Flutter since 2017. I lead a team without leaving the codebase, and the problem I care about most is the one that shows up where Flutter ends and native begins."
-headline: Senior Flutter Engineer · Tech Lead · Mobile Engineering Manager
+lede: "Staff engineer across mobile and AI. I led mobile engineering for a real-time football app with over 1.4 million downloads and put LLMs into production treating everything the model produces as untrusted input."
+description: "Staff Mobile & AI Engineer: Flutter since 2017, native iOS, Mobile Engineering Manager and production LLMs with RAG and deterministic validation."
+headline: Staff Mobile & AI Engineer · Flutter · iOS
 location: Cuiabá, Brazil
 email: gustavo.alecio2@live.com
-contact: "Write to me if you have a Flutter app stuck on something hard: native that won't fit, releases that turned into a ritual, architecture that stopped the team. I work as a contractor or as a senior hire, and teams outside Brazil are no problem for me."
+contact: "Write to me if you have a problem that cuts across app, backend and model: native that won't fit into Flutter, an LLM feature that makes up data, architecture that stopped the team. I work as a contractor or in a staff or senior role, and teams outside Brazil are no problem for me."
 links:
   - label: GitHub
     href: "https://github.com/GustavoAlecio"
@@ -12,41 +13,44 @@ links:
 tools:
   - group: Flutter and Dart
     note: Where I write most of my code, since 2017.
-    items: [Flutter, Dart, BLoC, Cubit, freezed, go_router, Isolates, deep links]
+    items: [Flutter, Dart, BLoC, Riverpod, go_router, Platform Channels]
+  - group: Applied LLM and AI
+    note: Generation with deterministic validation, agentic RAG with authorization outside the model, model routing and provider fallback. Coding agents in the team's workflow.
+    items: [Python, Claude, AWS Bedrock, RAG, pgvector, embeddings, tool calling, prompt caching, Claude Code]
   - group: Native iOS
     note: Real Swift, not just a bridge — widgets, extensions, lifecycle.
-    items: [Swift, ActivityKit, WidgetKit, Dynamic Island, StoreKit, CarPlay, APNs, Platform Channels]
+    items: [Swift, ActivityKit, WidgetKit, Dynamic Island, StoreKit, CarPlay, APNs, App Attest]
   - group: Android
     note: Integration and configuration layer. Kotlin isn't my primary language.
-    items: [Platform Channels, Gradle, FCM, Play Billing, ProGuard/R8]
-  - group: Architecture and testing
+    items: [Gradle, FCM, Play Billing, Play Integrity, R8]
+  - group: Architecture and real time
     note: Modular packages with declared dependency boundaries.
-    items: [Clean Architecture, DDD, SOLID, TDD, mocktail, bloc_test]
-  - group: Real time and data
-    items: [gRPC, protobuf, WebSocket, REST, GraphQL, PostgreSQL, Prisma, Hive]
-  - group: Stability and delivery
-    note: Shipping a release as an automated process, not an afternoon of manual work.
-    items: [Firebase Crashlytics, Firebase Performance, GitHub Actions, Codemagic, Fastlane]
-  - group: Product and monetization
-    items: [Amplitude, CleverTap, ButterCMS, Stripe, in_app_purchase, Google Mobile Ads]
-  - group: AI in the workflow
-    note: Daily use, and workflow design for an entire team.
-    items: [Claude Code, agents, CI documentation gates]
+    items: [Clean Architecture, DDD, TDD, WebSocket, gRPC, SQLCipher]
+  - group: Backend, cloud and delivery
+    note: Enough to ship the whole product, from the model to the store.
+    items: [NestJS, Node.js, Go, PostgreSQL, Prisma, GCP Cloud Run, Terraform, GitHub Actions, Codemagic, Crashlytics]
 principles:
+  - title: The model is neither a source of truth nor of authorization
+    body: Every number the LLM writes has to exist in the source, and the user's identity never goes through the prompt. Everything the model produces, tool arguments included, is untrusted input.
   - title: A module boundary is explicit or it isn't real
     body: Packages only hold up when the dependencies between them are declared and verifiable. Without that, "modular" is just folder organization.
   - title: Stability is work, not luck
     body: Crashes have root causes, and root causes show up in Crashlytics clusters — not in guesses. Treating shipping as an engineering event changed the product more than any refactor.
   - title: Shipping can't depend on someone remembering
     body: While releasing requires a person following a checklist, delivery frequency is capped by that person's calendar. Automating signing and submission is an architectural decision.
-  - title: Documentation needs a gate in CI
-    body: Docs nobody is required to update will rot. Tying architecture documentation to a pipeline check is what keeps it true.
+  - title: Technical decisions are written down, owned and gated
+    body: A decision that lives in a conversation is lost at the next team change. I record the trade-off in an ADR with who answers for it, and tie architecture docs to a CI check, because docs nobody is required to update will rot.
 timeline:
-  - when: 2024 — present
+  - when: 2024 — 2026
     org: R10 Score
-    role: Mobile Engineering Manager
-    body: Real-time sports data platform. I lead the mobile team while contributing directly in Flutter and Swift.
-    stack: [Flutter, Swift, ActivityKit, WebSocket, GitHub Actions]
+    role: Mobile Engineering Manager · previously Tech Lead and Senior Flutter Developer
+    body: Real-time football statistics, with over 1.4 million downloads and a peak of about 207k monthly active users. I led the mobile team (4 engineers, peaking at 8 to 10) while staying in the code, and shipped LLM-generated match analysis with deterministic validation.
+    stack: [Flutter, Swift, ActivityKit, WebSocket, Python, LLM, Codemagic]
+  - when: "2026"
+    org: ABM Soluções
+    role: Co-founder and Lead Software Engineer · alongside R10
+    body: We launched Loss Control, a SaaS with recurring billing for recording and analyzing operational loss events, in a team of three engineers working across every front.
+    stack: [Flutter, React Native, Node.js, Prisma, React, GCP, Terraform]
   - when: 2022 — 2024
     org: Genial Investimentos
     role: Senior Flutter Developer
@@ -64,49 +68,65 @@ timeline:
     stack: [Flutter, Django, PostgreSQL]
 ---
 
-I've been building mobile apps since 2017, almost always in Flutter. In that time
-I've done a bit of everything: a cooperative's app I maintained on my own, greenhouse
-automation controlled from a phone, investment journeys in a regulated environment
-and, these days, a live sports scoreboard with Live Activities written in Swift. I
-also broke an app into thirteen packages, replaced manual delivery with an automated
-process, and went from senior developer to mobile engineering manager in five months.
-Alongside that I run a consultancy, where I deliver the whole product: app, API,
-database, infrastructure.
+I'm a software engineer who has worked with Flutter since 2017 and, in recent years,
+with LLMs in production. I almost always start from the app and go wherever the
+problem is: native Swift, the backend, the infrastructure, the model. My last role was
+Mobile Engineering Manager at R10 Score, where I was accountable for mobile
+engineering on an app with over 1.4 million downloads without leaving the codebase.
 
-I started in 2017 at Fundação Uniselva, on my own. Recoopsol, a cooperative's
-e-commerce platform, was mine from the Flutter app down to the Django server with
-PostgreSQL. There was nobody to review my code. That's terrible for quality and
-excellent for learning consequences. In 2021 I added Osiris Agtech, where the problem
-was more physical: hydroponics automation, with irrigation, nutrient solution and
-sensors controlled from a phone. That's where I used MobX and Clean Architecture for
-the first time in a real app, and also worked on what sat behind it, modeling data
-with GraphQL, Prisma and PostgreSQL.
+I joined R10 in October 2024 as a senior developer. A month later I was leading the
+team, five months after that I was accountable for mobile engineering: architecture,
+delivery planning and engineering standards for a team of 4 engineers, peaking at 8 to
+10, plus more than 180 PRs of my own merged in ten months. What got me there was
+taking on the native side. In Swift, with ActivityKit and WidgetKit, I wrote the Live
+Activities and Dynamic Island for the live scoreboard: the chronometer that follows
+the match phase, the league table shifting position and the penalty shootout updating
+on the lock screen kick by kick. In the first month there were about 50k Live
+Activities started and 91k live score updates.
 
-In 2022 I joined Genial Investimentos, first through TIVIT and then through Squad
-Premium. It was two and a half years on a high-traffic investment app with very little
-room for error. I worked on credit cards, bank slips, insurance products and
-CMS-driven content, using Cubit for state and EventBus to get features that didn't
-know about each other talking. I learned there how to build animations and transitions
-that survive production, and how to design a component thinking about whoever reuses
-it. It's also where it became clear I wanted to decide architecture instead of just
-implementing the one already in place.
+The rest never shows up on screen. Eleven Flutter packages with declared dependency
+boundaries. Notifications isolated into their own package, delivering about 4.5
+million pushes a month. REST and WebSocket transport, peaking at over 18k concurrent
+connections, hardened with certificate pinning and device attestation. Crashlytics
+driving actual fixes: crash-free users went from about 84% to 99.8% on Android and 97%
+on iOS. And releases that stopped being a manual ritual, going from about one to 1.7
+versions a month.
 
-I joined R10 Score in October 2024 as a senior developer. A month later I was leading
-the team, five months after that I was accountable for mobile engineering. What got me
-there was taking on the native side. In Swift, with ActivityKit and WidgetKit, I wrote
-the chronometer that follows the match phase, the countdown before kickoff, the league
-table shifting position live and the penalty shootout updating on the lock screen kick
-by kick, with the Flutter app on the other side talking over Platform Channels. On
-Android my role is integration: Gradle, FCM, Billing, platform channels.
+The AI work started with the most expensive mistake generated text can make. The
+pre-match analysis generator, in Python with Claude, published to subscribers a number
+that didn't exist in the data. An instruction in the prompt is a request, not a
+guarantee, so the fix was deterministic: every number in the text has to exist in the
+source and match what the app already shows, or the text doesn't go out. I carried
+the same distrust into the systems that followed. On Partners, the affiliate and
+commission platform of Grupo OTG, the group R10 belongs to, I wrote the ADR and led an
+agentic RAG chat on NestJS and pgvector from design to production: the user's scope
+comes from the token and is locked into the tool, out of the model's reach. The suite
+of 45 automated tests for prompt injection, cross-user data access and personal data
+leakage closed with zero cross-user leaks. In the product-owner agent I built for R10,
+wired into Slack and Azure DevOps, each task goes to the smallest model that solves
+it, with retries, fallback across providers and cost measured per feature.
 
-Then came the things that never show up on screen. Thirteen packages with declared
-dependency boundaries. Notifications isolated into their own package. In-app purchases
-with StoreKit. gRPC and WebSocket for data that has to arrive now. Crashlytics driving
-actual fixes. And releases that stopped being a manual ritual.
+Day to day, I build with coding agents and design that workflow for the team. The
+reviewer's job isn't just to find the agent's mistake: it's to turn every repeated
+mistake into a rule, a review agent or a hook, so the same thing never gets reviewed
+twice.
 
-In the consultancy, over the same period: a loss-control system with a Flutter mobile
-app and a React web app, a multi-tenant platform in NestJS with Prisma, an odds
-pipeline with EV calculation, Terraform and CI.
+In 2026, alongside that, I co-founded ABM Soluções with two other engineers and we
+launched Loss Control, a SaaS with recurring billing for recording and analyzing
+operational losses. I built the offline-first app, with a SQLCipher-encrypted
+database, a sync queue and subscriptions through the App Store, Google Play and
+Mercado Pago, and designed the monorepo that brings together the multi-tenant API in
+Express and Prisma, the web app and the TypeScript contracts shared between them,
+deployed on Cloud Run with Terraform.
+
+Before that came five years of learning consequences. From 2017 to 2022 I maintained
+Recoopsol on my own, a cooperative's e-commerce platform, from the Flutter app down to
+the Django server, with nobody to review my code. At Osiris Agtech I controlled
+hydroponic irrigation and sensors from a phone and used Clean Architecture in a real
+app for the first time. At Genial Investimentos I spent two and a half years on a
+regulated, high-traffic investment app with little room for error, and that's where
+it became clear I wanted to decide architecture instead of just implementing the one
+already in place.
 
 I write here about what survived production and what I'd do differently. Half of what
 I know came from people who bothered to write it down.

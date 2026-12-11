@@ -11,13 +11,10 @@
     "language": "Language"
   },
   "home": {
-    "greeting": "Hi, I'm Gustavo.",
-    "available": "Open for consulting",
-    "headlineStart": "Mobile apps that respond in",
-    "headlineAccent": "real time",
-    "headlineEnd": "",
-    "lede": "Since 2017 across Flutter, Android and iOS, in domains where latency is a requirement rather than a vanity metric: live odds, regulated push, streams held open for hours.",
-    "photoCaption": "Cuiabá, Brazil · mobile tech lead",
+    "greeting": "hi, I'm Gustavo",
+    "headline": "Engineering that spans app, back‑end and model.",
+    "lede": "Flutter since 2017, LLM systems in production, and technical leadership without leaving the code.",
+    "photoCaption": "online · Cuiabá, Brazil",
     "ctaBlog": "Read the blog",
     "latest": "Recent writing",
     "allPosts": "All articles",

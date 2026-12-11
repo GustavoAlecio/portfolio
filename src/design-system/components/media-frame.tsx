@@ -19,7 +19,7 @@ export function MediaFrame({
   priority?: boolean;
 }) {
   const frame = cn(
-    "relative overflow-hidden rounded-card border border-line bg-recess shadow-e1",
+    "relative overflow-hidden border border-line-strong bg-recess",
     className,
   );
 

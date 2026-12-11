@@ -11,13 +11,10 @@
     "language": "Idioma"
   },
   "home": {
-    "greeting": "Oi, eu sou o Gustavo.",
-    "available": "Aceitando consultoria",
-    "headlineStart": "Apps móveis que respondem em",
-    "headlineAccent": "tempo real",
-    "headlineEnd": "",
-    "lede": "Desde 2017 em Flutter, Android e iOS, em domínios onde latência é requisito e não métrica de vaidade: odds ao vivo, push regulado, streams abertas por horas.",
-    "photoCaption": "Cuiabá, MT · líder técnico mobile",
+    "greeting": "oi, eu sou o Gustavo",
+    "headline": "Engenharia que atravessa app, back‑end e modelo.",
+    "lede": "Flutter desde 2017, sistemas de LLM em produção e liderança técnica sem sair do código.",
+    "photoCaption": "online · Cuiabá, MT",
     "ctaBlog": "Ler o blog",
     "latest": "Escrita recente",
     "allPosts": "Todos os artigos",

@@ -18,7 +18,7 @@ export function LangSwitcher({ label }: { label: string }) {
       role="group"
       aria-label={label}
       className={cn(
-        "flex gap-[2px] rounded-full border border-line bg-surface p-[2px] shadow-e1",
+        "flex gap-[2px]",
         pending && "opacity-60",
       )}
     >
@@ -40,10 +40,8 @@ export function LangSwitcher({ label }: { label: string }) {
               })
             }
             className={cn(
-              "rounded-full px-[11px] py-[5px] text-[13px] font-medium transition-colors duration-200 ease-ui",
-              active
-                ? "bg-teal-solid text-on-accent"
-                : "text-fg-3 hover:bg-surface-2 hover:text-fg",
+              "cursor-pointer px-[8px] py-[5px] text-[13px] font-medium transition-colors duration-200 ease-ui",
+              active ? "text-cyan" : "text-fg-3 hover:text-fg",
             )}
           >
             {localeNames[locale]}

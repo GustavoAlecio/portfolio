@@ -5,57 +5,48 @@
    Nenhum componente escreve valor de cor literal.
    ========================================================================== */
 @theme {
-  /* neutros stone: o zinc puxava para o azul e era o que deixava o site frio */
-  --color-bg: #f5f1ea;
-  --color-surface: #fffcf7;
-  --color-surface-2: #f3ede4;
-  --color-recess: #ece5da;
-  --color-code-bg: #1c1814;
-  --color-code-bg-2: #26211c;
+  /* noite neon: céu violeta-escuro, nunca preto puro — o preto chapado mata o brilho dos acentos */
+  --color-bg: #07060f;
+  --color-surface: #110e22;
+  --color-surface-2: #17132d;
+  --color-recess: #0d0b1a;
+  --color-code-bg: #0d0b1a;
 
-  --color-line: rgba(60, 40, 20, 0.1);
-  --color-line-strong: rgba(60, 40, 20, 0.2);
+  --color-line: rgba(122, 92, 255, 0.2);
+  --color-line-strong: #3a2f6e;
 
-  --color-fg: #1f1a16;
-  --color-fg-2: #5a5047;
-  --color-fg-3: #6f655c;
-  --color-fg-prose: #3d352e;
+  --color-fg: #ecebff;
+  --color-fg-2: #b9b6e0;
+  --color-fg-3: #8f8ab8;
+  --color-fg-prose: #cfc9f5;
 
-  /* teal em três tons: no claro, o mesmo verde não serve para texto e para fundo */
-  --color-teal: #0e7563;
-  --color-teal-solid: #0e7563;
-  --color-teal-deep: #0a5a4c;
-  --color-teal-line: rgba(14, 117, 99, 0.26);
-  --color-teal-wash: rgba(14, 117, 99, 0.08);
+  --color-cyan: #3cf2ff;
+  --color-cyan-soft: #a8fbff;
+  --color-cyan-line: rgba(60, 242, 255, 0.34);
+  --color-cyan-wash: rgba(60, 242, 255, 0.08);
 
-  --color-clay: #a6481f;
-  --color-clay-line: rgba(180, 83, 42, 0.28);
-  --color-clay-wash: rgba(180, 83, 42, 0.1);
+  --color-magenta: #ff3fa4;
+  --color-magenta-line: rgba(255, 63, 164, 0.34);
+  --color-magenta-wash: rgba(255, 63, 164, 0.08);
 
-  --color-amber: #a16207;
-  --color-amber-line: rgba(161, 98, 7, 0.26);
-  --color-amber-wash: rgba(161, 98, 7, 0.07);
+  --color-yellow: #ffe14d;
+  --color-yellow-line: rgba(255, 225, 77, 0.34);
+  --color-yellow-wash: rgba(255, 225, 77, 0.08);
 
-  /* segurança: matiz de risco, a convenção que o leitor já lê sem legenda */
-  --color-rose: #a81d4f;
-  --color-rose-line: rgba(168, 29, 79, 0.24);
-  --color-rose-wash: rgba(168, 29, 79, 0.06);
+  --color-rose: #ff5470;
+  --color-rose-line: rgba(255, 84, 112, 0.34);
+  --color-rose-wash: rgba(255, 84, 112, 0.08);
 
-  --color-on-accent: #ffffff;
+  --color-violet: #9b85ff;
+  --color-violet-line: rgba(122, 92, 255, 0.4);
+  --color-violet-wash: rgba(122, 92, 255, 0.12);
 
-  --radius-card: 16px;
-  --radius-control: 8px;
-
-  /* elevação: substitui o glow da versão escura */
-  --shadow-e1: 0 1px 2px rgba(60, 40, 20, 0.05);
-  --shadow-e2:
-    0 1px 2px rgba(60, 40, 20, 0.05), 0 10px 24px -12px rgba(60, 40, 20, 0.16);
-  --shadow-e3:
-    0 2px 4px rgba(60, 40, 20, 0.06), 0 20px 38px -16px rgba(60, 40, 20, 0.24);
+  --color-on-accent: #07060f;
 
   --ease-ui: cubic-bezier(0.22, 0.68, 0.24, 1);
 
-  --font-display: var(--font-bricolage), var(--font-inter), sans-serif;
+  --font-pixel: var(--font-pixelify), var(--font-inter), sans-serif;
+  --font-terminal: var(--font-vt323), var(--font-jetbrains), monospace;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", Menlo, monospace;
   --font-cjk:
@@ -72,33 +63,28 @@
   }
 
   body {
-    /* grão: o que separa "bege chapado" de "papel" */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
-    background-size: 180px 180px;
-    background-attachment: fixed;
     color: var(--color-fg);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
 
-  /**
-   * Face de display em todo título. Aplicada na base para não depender de
-   * lembrar a classe em cada componente novo.
-   */
-  :is(h1, h2, h3, h4) {
-    font-family: var(--font-display);
+  /* pixel só em h1/h2: em título de card (h3) a fonte pixel perde leitura */
+  :is(h1, h2) {
+    font-family: var(--font-pixel);
+    font-weight: 500;
+    letter-spacing: 0.03em;
   }
   .label {
     font-family: var(--font-mono);
   }
 
   ::selection {
-    background: var(--color-clay-wash);
+    background: var(--color-magenta-wash);
+    color: var(--color-fg);
   }
   :focus-visible {
-    outline: 2px solid var(--color-teal);
+    outline: 2px solid var(--color-cyan);
     outline-offset: 3px;
-    border-radius: 4px;
   }
 
   /* ------------------------------------------------------------------------
@@ -107,7 +93,8 @@
      ------------------------------------------------------------------------ */
   [lang^="zh"] {
     --font-sans: var(--font-cjk);
-    --font-display: var(--font-cjk);
+    --font-pixel: var(--font-cjk);
+    --font-terminal: var(--font-cjk);
     line-break: strict;
     word-break: normal;
     overflow-wrap: normal;
@@ -121,8 +108,7 @@
     letter-spacing: 0.01em;
   }
   [lang^="zh"] .label {
-    font-family: var(--font-cjk);
-    font-size: 12px;
+    font-size: 14px;
   }
   /* itálico não existe em CJK: ênfase por peso */
   [lang^="zh"] :is(em, i) {
@@ -147,18 +133,64 @@
 }
 
 @layer components {
-  /* mono é a voz de dado (data, duração, órgão): navegação e título falam em sans */
+  /* terminal é a voz de dado (data, duração, status): navegação e corpo falam em sans */
   .label {
-    font-family: var(--font-mono);
-    font-size: 12px;
+    font-family: var(--font-terminal);
+    font-size: 18px;
+    line-height: 1.1;
     color: var(--color-fg-3);
     font-variant-numeric: tabular-nums;
   }
   .kicker {
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--color-fg);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--color-fg-3);
+  }
+  /* a cor da categoria entra por --tag: borda e fundo derivam dela */
+  .tag {
+    display: inline-block;
+    padding: 4px 7px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    text-transform: lowercase;
+    color: var(--tag);
+    border: 1px solid;
+    border-color: color-mix(in srgb, var(--tag) 34%, transparent);
+    background: color-mix(in srgb, var(--tag) 8%, transparent);
+  }
+
+  /* canto em degrau de 4 px: o "arredondado" de pixel art */
+  .px-corners {
+    clip-path: polygon(
+      0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
+      calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px,
+      calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px),
+      calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px),
+      calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%,
+      8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px),
+      0 calc(100% - 8px)
+    );
+  }
+  /* moldura de 4 px: borda não segue clip-path, então é o fundo do pai que aparece */
+  .px-frame {
+    padding: 4px;
+    background: var(--frame, var(--color-line-strong));
+  }
+  .px-frame > * {
+    height: 100%;
+  }
+
+  .cursor {
+    animation: cursor-blink 1s steps(1) infinite;
+  }
+  @keyframes cursor-blink {
+    50% {
+      opacity: 0;
+    }
   }
   .tabular {
     font-variant-numeric: tabular-nums;
@@ -202,9 +234,9 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 2px;
+    height: 3px;
     transform-origin: 0 50%;
-    background: var(--color-teal-solid);
+    background: var(--color-magenta);
     z-index: 50;
     display: none;
   }
@@ -237,11 +269,10 @@
     margin-top: 0;
   }
   .prose h2 {
-    margin: 40px 0 14px;
-    font-size: 25px;
-    line-height: 1.2;
-    letter-spacing: -0.028em;
-    font-weight: 700;
+    margin: 44px 0 14px;
+    font-size: 26px;
+    line-height: 1.25;
+    font-weight: 500;
     scroll-margin-top: 84px;
   }
   .prose h3 {
@@ -280,14 +311,14 @@
     font-weight: 600;
   }
   .prose a {
-    color: var(--color-teal);
+    color: var(--color-cyan);
     text-decoration: none;
-    border-bottom: 1px solid var(--color-teal-line);
+    border-bottom: 1px solid var(--color-cyan-line);
     transition: background 200ms var(--ease-ui);
   }
   .prose a:hover {
-    border-bottom-color: var(--color-teal);
-    background: var(--color-teal-wash);
+    border-bottom-color: var(--color-cyan);
+    background: var(--color-cyan-wash);
   }
   /* rehypeAutolinkHeadings embrulha o título num <a>: o link do heading é
      âncora de navegação, não link de leitura, então não herda o estilo de link */
@@ -298,7 +329,7 @@
   }
   .prose :is(h2, h3) a:hover {
     background: transparent;
-    color: var(--color-teal);
+    color: var(--color-cyan);
   }
   .prose :not(pre) > code {
     font-family: var(--font-mono);
@@ -306,15 +337,13 @@
     background: var(--color-surface-2);
     border: 1px solid var(--color-line);
     padding: 2px 6px;
-    border-radius: 6px;
-    color: var(--color-teal);
+    color: var(--color-magenta);
   }
   .prose blockquote {
     margin: 24px 0;
     padding: 15px 19px;
-    border-radius: var(--radius-control);
-    border: 1px solid var(--color-clay-line);
-    background: var(--color-clay-wash);
+    border: 1px solid var(--color-magenta-line);
+    background: var(--color-magenta-wash);
     font-size: 17px;
     line-height: 1.52;
     color: var(--color-fg);
@@ -322,15 +351,12 @@
   .prose blockquote p:last-child {
     margin-bottom: 0;
   }
-  /* código escuro sobre página clara: contraste deliberado */
   .prose pre {
     margin: 22px 0;
     padding: 17px 19px;
     overflow-x: auto;
     background: var(--color-code-bg) !important;
-    border: 1px solid rgba(60, 40, 20, 0.14);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-e1);
+    border: 1px solid var(--color-line-strong);
     font-size: 13px;
     line-height: 1.72;
     /* fallback obrigatório: bloco sem linguagem não recebe token do Shiki e
@@ -342,7 +368,7 @@
     display: grid;
   }
   /* a margem vive no wrapper: no `pre`, o botão absoluto cairia dentro dela,
-     fora do bloco escuro e ilegível sobre o fundo claro */
+     fora do bloco */
   .prose .code-block {
     margin: 22px 0;
   }

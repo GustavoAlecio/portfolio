@@ -24,70 +24,80 @@ export default async function HomePage({
 
   return (
     <>
-      <Container className="pt-[56px] pb-[72px]">
-        <div className="flex flex-wrap items-center gap-x-14 gap-y-10">
-          <div className="grid min-w-0 flex-[999_1_520px] gap-[22px]">
-            <p className="m-0 text-[16px] font-medium text-clay">
-              {t("home.greeting")}
-            </p>
+      <Container className="pt-6">
+        <section className="px-corners px-frame [--frame:var(--color-cyan)]">
+          <div className="px-corners relative overflow-hidden">
+            {/* SVG estático com a própria animação: fica no cache e fora do HTML */}
+            <Image
+              src="/media/skyline-neon.svg"
+              alt=""
+              fill
+              priority
+              unoptimized
+              className="object-cover object-bottom"
+            />
+            <div className="relative flex flex-wrap items-start gap-10 px-6 pt-10 pb-[200px] sm:px-14 sm:pt-14 sm:pb-[240px]">
+              <div className="flex min-w-0 flex-[999_1_460px] flex-col gap-[18px]">
+                <p className="m-0 font-[family-name:var(--font-terminal)] text-[24px] leading-none text-cyan">
+                  {"> "}
+                  {t("home.greeting")}
+                  <span aria-hidden className="cursor">
+                    _
+                  </span>
+                </p>
 
-            <h1 className="m-0 max-w-[18ch] text-[clamp(36px,5.4vw,58px)] leading-[1.05] font-bold tracking-[-0.035em] text-balance">
-              {t("home.headlineStart")}{" "}
-              {/* em CJK a quebra cai em qualquer caractere e partiria o termo ao meio */}
-              <span className="whitespace-nowrap">
-                {t("home.headlineAccent")}
-              </span>
-              {t("home.headlineEnd")}
-            </h1>
+                <h1 className="m-0 max-w-[17ch] text-[clamp(34px,5vw,50px)] leading-[1.2] [word-spacing:0.12em] text-[#f4f2ff] [text-shadow:0_3px_0_#07060f,0_0_2px_#07060f]">
+                  {t("home.headline")}
+                </h1>
 
-            <p className="m-0 max-w-[54ch] text-[18px] leading-[1.6] text-fg-2">
-              {t("home.lede")}
-            </p>
+                <p className="m-0 max-w-[48ch] text-[17px] leading-[1.6] text-fg-prose">
+                  {t("home.lede")}
+                </p>
 
-            {/* mandar para um índice vazio é pior que não oferecer o link */}
-            <div className="flex flex-wrap items-center gap-3">
-              <ButtonLink href="/sobre" variant="primary">
-                {t("home.ctaAbout")}
-              </ButtonLink>
-              {posts.length ? (
-                <ButtonLink href="/blog">{t("home.ctaBlog")}</ButtonLink>
-              ) : null}
-              <span className="ml-[6px] inline-flex items-center gap-2 text-[14px] font-medium text-teal">
-                <span
-                  aria-hidden
-                  className="size-2 shrink-0 rounded-full bg-teal-solid"
-                />
-                {t("home.available")}
-              </span>
+                {/* mandar para um índice vazio é pior que não oferecer o link */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <ButtonLink href="/sobre" variant="primary">
+                    {t("home.ctaAbout")}
+                  </ButtonLink>
+                  {posts.length ? (
+                    <ButtonLink href="/blog">{t("home.ctaBlog")}</ButtonLink>
+                  ) : null}
+                </div>
+              </div>
+
+              <figure className="m-0 flex w-[220px] flex-none flex-col gap-[6px]">
+                <div className="px-corners px-frame [--frame:var(--color-magenta)]">
+                  <div className="px-corners relative h-[250px]">
+                    <Image
+                      src="/media/gustavo.jpg"
+                      alt={t("site.name")}
+                      fill
+                      priority
+                      sizes="212px"
+                      className="object-cover"
+                    />
+                  </div>
+                </div>
+                <figcaption className="bg-bg px-[10px] py-1 font-[family-name:var(--font-terminal)] text-[19px] text-fg">
+                  <span aria-hidden className="text-cyan">
+                    ●
+                  </span>{" "}
+                  {t("home.photoCaption")}
+                </figcaption>
+              </figure>
             </div>
           </div>
-
-          <figure className="m-0 grid max-w-[340px] flex-[1_1_260px] gap-3">
-            <div className="relative aspect-4/5 rotate-[1.5deg] overflow-hidden rounded-[20px] bg-recess shadow-[0_24px_48px_-24px_rgba(60,40,20,0.45)]">
-              <Image
-                src="/media/gustavo.jpg"
-                alt={t("site.name")}
-                fill
-                priority
-                sizes="(max-width: 900px) 80vw, 340px"
-                className="object-cover"
-              />
-            </div>
-            <figcaption className="pl-1 text-[13px] text-fg-3">
-              {t("home.photoCaption")}
-            </figcaption>
-          </figure>
-        </div>
+        </section>
       </Container>
 
       {posts.length ? (
-        <Section className="pb-[88px]">
+        <Section className="pt-16 pb-[88px]">
           <SectionHead
             title={t("home.latest")}
             action={
               <Link
                 href="/blog"
-                className="text-[14px] font-medium text-teal no-underline hover:text-teal-deep"
+                className="text-[14px] font-medium text-cyan no-underline hover:text-cyan-soft"
               >
                 {t("home.allPosts")} →
               </Link>
@@ -95,7 +105,7 @@ export default async function HomePage({
           />
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {posts.slice(0, 3).map((post) => (
-              <PostCard key={post.slug} post={post} />
+              <PostCard key={post.slug} post={post} summary={false} />
             ))}
           </div>
         </Section>

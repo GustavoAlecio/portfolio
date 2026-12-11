@@ -1,10 +1,11 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import {
-  Bricolage_Grotesque,
   Inter,
   JetBrains_Mono,
   Noto_Sans_SC,
+  Pixelify_Sans,
+  VT323,
 } from "next/font/google";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
@@ -22,10 +23,19 @@ const inter = Inter({
   display: "swap",
 });
 
-/** Face de display: título e cartão. O corpo continua em Inter. */
-const bricolage = Bricolage_Grotesque({
+/** Pixel só em h1/h2 e na marca; corpo e títulos de card ficam em Inter. */
+const pixelify = Pixelify_Sans({
   subsets: ["latin", "latin-ext"],
-  variable: "--font-bricolage",
+  weight: ["400", "500"],
+  variable: "--font-pixelify",
+  display: "swap",
+});
+
+/** Voz de terminal: datas, status e o prompt do hero. */
+const vt323 = VT323({
+  subsets: ["latin", "latin-ext"],
+  weight: "400",
+  variable: "--font-vt323",
   display: "swap",
 });
 
@@ -102,10 +112,10 @@ export default async function LocaleLayout({
   const messages = await getMessages();
 
   const isZh = (locale as Locale) === "zh";
-  // no zh a face de display não se aplica: nenhuma latina desenha hanzi
+  // a marca continua em pixel no zh; título e data caem na CJK pelo CSS
   const fontVars = isZh
-    ? `${notoSC.variable} ${jetbrains.variable}`
-    : `${inter.variable} ${jetbrains.variable} ${bricolage.variable}`;
+    ? `${notoSC.variable} ${jetbrains.variable} ${pixelify.variable}`
+    : `${inter.variable} ${jetbrains.variable} ${pixelify.variable} ${vt323.variable}`;
 
   return (
     <html lang={htmlLang[locale as Locale]} className={fontVars}>

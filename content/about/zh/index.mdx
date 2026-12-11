@@ -1,9 +1,10 @@
 ---
-lede: 自 2017 年起专注 Flutter 的移动端工程师。我带团队，但不离开代码；而我最感兴趣的问题，出现在 Flutter 结束、原生开始的地方。
-headline: 高级 Flutter 工程师 · 技术负责人 · 移动工程经理
+lede: 横跨移动端与 AI 的 Staff 工程师。我曾领导一款下载量超过 140 万的实时足球应用的移动端工程，并把 LLM 投入生产环境——始终把模型产出的一切视为不可信输入。
+description: Staff 移动与 AI 工程师：2017 年起使用 Flutter，iOS 原生，曾任 Mobile Engineering Manager，在生产环境中运行带 RAG 与确定性校验的 LLM。
+headline: Staff 移动与 AI 工程师 · Flutter · iOS
 location: 巴西 库亚巴
 email: gustavo.alecio2@live.com
-contact: 如果你的 Flutter 应用卡在了某个难题上——原生那一侧接不上、发布变成了仪式、架构把整个团队拖住了——欢迎写信给我。我可以以独立承包商的方式合作，也可以作为高级工程师加入；和巴西以外的团队协作对我来说不是问题。
+contact: 如果你遇到的问题横跨应用、后端与模型——原生那一侧接不进 Flutter、LLM 功能编造数据、架构把整个团队拖住了——欢迎写信给我。我可以以独立承包商的方式合作，也可以以 Staff 或高级工程师的身份加入；和巴西以外的团队协作对我来说不是问题。
 links:
   - label: GitHub
     href: "https://github.com/GustavoAlecio"
@@ -12,44 +13,47 @@ links:
 tools:
   - group: Flutter 与 Dart
     note: 我大部分代码都写在这里，自 2017 年起。
-    items: [Flutter, Dart, BLoC, Cubit, freezed, go_router, Isolates, 深度链接]
+    items: [Flutter, Dart, BLoC, Riverpod, go_router, Platform Channels]
+  - group: LLM 与应用 AI
+    note: 带确定性校验的生成、把授权放在模型之外的智能体 RAG、模型路由与供应商回退。团队工作流中的编码智能体。
+    items: [Python, Claude, AWS Bedrock, RAG, pgvector, embeddings, tool calling, prompt caching, Claude Code]
   - group: iOS 原生
     note: 写的是真正的 Swift，不只是做桥接——小组件、扩展与生命周期。
-    items: [Swift, ActivityKit, WidgetKit, Dynamic Island, StoreKit, CarPlay, APNs, Platform Channels]
+    items: [Swift, ActivityKit, WidgetKit, Dynamic Island, StoreKit, CarPlay, APNs, App Attest]
   - group: Android
     note: 集成与配置层。Kotlin 不是我的主力开发语言。
-    items: [Platform Channels, Gradle, FCM, Play Billing, ProGuard/R8]
-  - group: 架构与测试
+    items: [Gradle, FCM, Play Billing, Play Integrity, R8]
+  - group: 架构与实时
     note: 模块包之间的依赖边界被明确声明。
-    items: [Clean Architecture, DDD, SOLID, TDD, mocktail, bloc_test]
-  - group: 实时与数据
-    items: [gRPC, protobuf, WebSocket, REST, GraphQL, PostgreSQL, Prisma, Hive]
-  - group: 稳定性与交付
-    note: 发布版本是一条自动化流程，而不是一下午的手工操作。
-    items: [Firebase Crashlytics, Firebase Performance, GitHub Actions, Codemagic, Fastlane]
-  - group: 产品与变现
-    items: [Amplitude, CleverTap, ButterCMS, Stripe, in_app_purchase, Google Mobile Ads]
-  - group: 工作流中的 AI
-    note: 每天使用，并为整个团队设计工作流。
-    items: [Claude Code, 智能体, CI 文档门禁]
+    items: [Clean Architecture, DDD, TDD, WebSocket, gRPC, SQLCipher]
+  - group: 后端、云与交付
+    note: 足以交付完整产品，从模型到应用商店。
+    items: [NestJS, Node.js, Go, PostgreSQL, Prisma, GCP Cloud Run, Terraform, GitHub Actions, Codemagic, Crashlytics]
 principles:
+  - title: 模型既不是事实来源，也不是授权来源
+    body: LLM 写出的每一个数字都必须在数据源中存在，用户身份永远不经过提示词。模型产出的一切，包括工具参数，都是不可信输入。
   - title: 模块边界必须显式，否则并不存在
     body: 分包能否长期成立，取决于包之间的依赖是否被明确声明并可被校验。做不到这一点，「模块化」只是目录结构而已。
   - title: 稳定性靠治理，不靠运气
     body: 崩溃都有根本原因，而根本原因出现在 Crashlytics 的崩溃聚类里，不在猜测里。把发布当成一件工程事项来对待，对产品的改变超过任何一次重构。
   - title: 发布不能依赖某个人记得步骤
     body: 只要上线还需要有人照着清单操作，交付频率就被这个人的日程限制住。把签名与提交自动化，是架构决策，而不是运维琐事。
-  - title: 文档需要 CI 上的门禁
-    body: 没有人被要求更新的文档一定会腐烂。把架构文档与流水线校验绑在一起，才能让它保持真实。
+  - title: 技术决策要写下来、有人负责、有门禁
+    body: 只存在于对话里的决策，会在下一次团队变动时丢失。我用 ADR 记录取舍以及由谁负责，并把架构文档与 CI 校验绑在一起——没有人被要求更新的文档一定会腐烂。
 timeline:
-  - when: 2024 — 至今
+  - when: 2024 — 2026
     org: R10 Score
-    role: 移动工程经理
-    body: 实时体育数据平台。带领移动团队，同时在 Flutter 与 Swift 两侧持续承担核心开发。
-    stack: [Flutter, Swift, ActivityKit, WebSocket, GitHub Actions]
+    role: Mobile Engineering Manager · 此前为 Tech Lead 与 Senior Flutter Developer
+    body: 实时足球统计应用，下载量超过 140 万，月活峰值约 20.7 万。我带领移动团队（4 名工程师，峰值 8 至 10 人），同时持续写代码，并上线了带确定性校验的 LLM 比赛分析。
+    stack: [Flutter, Swift, ActivityKit, WebSocket, Python, LLM, Codemagic]
+  - when: "2026"
+    org: ABM Soluções
+    role: 联合创始人兼 Lead Software Engineer · 与 R10 并行
+    body: 我们上线了 Loss Control——一款按订阅收费、用于记录与分析运营损耗事件的 SaaS，由三名工程师覆盖所有环节。
+    stack: [Flutter, React Native, Node.js, Prisma, React, GCP, Terraform]
   - when: 2022 — 2024
     org: Genial Investimentos
-    role: 高级 Flutter 开发工程师
+    role: Senior Flutter Developer
     body: 高流量投资类应用，处于金融监管环境之下。先后经由 TIVIT 与 Squad Premium。
     stack: [Flutter, Cubit, REST, CMS]
   - when: 2021 — 2022
@@ -64,37 +68,48 @@ timeline:
     stack: [Flutter, Django, PostgreSQL]
 ---
 
-我从 2017 年开始做移动应用，几乎一直在用 Flutter。这些年什么都做过一些：一个由我独自
-维护的合作社应用、用手机控制的温室自动化、处于监管环境下的投资业务流程，以及现在的
-实时体育比分，其中的 Live Activities 是用 Swift 写的。我也把一个应用拆成了十三个包，
-把手工交付换成了自动化流程，并在五个月内从高级开发工程师做到移动工程经理。与此同时，
-我经营着自己的技术咨询业务，在那里我交付的是完整产品：应用、API、数据库、基础设施。
+我是一名软件工程师，2017 年起使用 Flutter，近几年在生产环境中运行 LLM。我几乎总是从
+应用出发，问题在哪里就走到哪里：Swift 原生、后端、基础设施、模型。我最近的职位是 R10
+Score 的 Mobile Engineering Manager，在不离开代码的前提下，对一款下载量超过 140 万的
+应用的移动端工程负责。
 
-我在 2017 年从 Fundação Uniselva 开始，一个人。合作社的电商平台 Recoopsol 完全由我
-负责，从 Flutter 应用一直到基于 Django 与 PostgreSQL 的服务端。当时没有人能审查我的
-代码。这对质量很糟糕，但对于学会承担后果非常有效。2021 年我又加入了 Osiris Agtech，
-那里的问题更偏物理世界：水培自动化，用手机控制灌溉、营养液与传感器。也正是在那里，我
-第一次在真实项目中使用 MobX 与 Clean Architecture，同时也深入到背后的部分，用 GraphQL、
-Prisma 与 PostgreSQL 做数据建模。
+2024 年 10 月我以高级开发工程师的身份加入 R10。一个月后开始带团队，五个月后开始对移动端
+工程负责：为一个 4 人、峰值 8 至 10 人的团队负责架构、交付规划与工程规范，同时十个月里
+有超过 180 个由我提交的 PR 被合并。让我走到这一步的，是接下了原生这一侧。我用 Swift
+配合 ActivityKit 与 WidgetKit，为实时比分实现了 Live Activities 与 Dynamic Island：跟随
+比赛阶段的计时器、实时变动的积分榜排名，以及在锁屏上逐球更新的点球大战。第一个月里，约有
+5 万个 Live Activity 被启动，比分更新约 9.1 万次。
 
-2022 年我加入 Genial Investimentos，先是经由 TIVIT，之后经由 Squad Premium。在一款
-高流量投资应用上工作了两年半，容错空间非常小。我负责过信用卡、付款单、保险产品，以及
-由 CMS 驱动的内容，状态管理使用 Cubit，并用 EventBus 让彼此并不相互依赖的功能完成通信。
-在那里我学会了如何做能撑住线上环境的动画与转场，也学会了在设计组件时考虑后来复用它的
-人。也正是在那里，我清楚地意识到：我想参与架构决策，而不是只去实现别人已经定好的架构。
+其余的工作从不出现在界面上。十一个依赖边界明确声明的 Flutter 模块包。被独立成单独包的
+推送通知，每月发送约 450 万条推送。REST 与 WebSocket 传输层，峰值超过 1.8 万个并发连接，
+并以证书锁定与设备认证加固。由 Crashlytics 驱动的真实修复：Android 无崩溃用户比例从约
+84% 提升到 99.8%，iOS 达到 97%。以及不再是手工仪式的版本发布，从每月约一个版本提升到
+1.7 个。
 
-2024 年 10 月我以高级开发工程师的身份加入 R10 Score。一个月后开始带团队，五个月后开始
-对整个移动端工程负责。让我走到这一步的，是接下了原生这一侧。我用 Swift 配合 ActivityKit
-与 WidgetKit，实现了跟随比赛阶段的计时器、开赛前的倒计时、实时变动的积分榜排名，以及在
-锁屏上逐球更新的点球大战；而 Flutter 应用在另一侧，通过 Platform Channels 与之通信。在
-Android 一侧，我的角色是集成：Gradle、FCM、Billing 与平台通道。
+AI 方面的工作，始于生成文本可能犯下的最昂贵的错误。用 Python 与 Claude 编写的赛前分析
+生成器，向付费用户发布了一个数据里并不存在的数字。提示词里的指令只是请求，不是保证，所以
+修复方案是确定性的：文本中的每个数字都必须在数据源中存在，并与应用已展示的数值一致，否则
+不予发布。之后的系统延续了同样的不信任。在 R10 所属的 Grupo OTG 的联盟与佣金平台
+Partners 上，我撰写了 ADR，并主导了一个基于 NestJS 与 pgvector 的智能体 RAG 聊天，从设计
+一直到上线：用户的权限范围来自令牌，并被锁定在工具内部，模型无法触及。45 个针对提示注入、
+跨用户数据访问与个人数据泄露的自动化测试，结果是零跨用户泄露。在我为 R10 构建的产品负责人
+智能体中（接入 Slack 与 Azure DevOps），每项任务都交给能解决它的最小模型，并配有重试、
+跨供应商回退，以及按功能统计的成本。
 
-之后是那些从不出现在界面上的工作。十三个依赖边界明确声明的模块包。被独立成单独包的推送
-通知。基于 StoreKit 的应用内购买。为「必须立刻到达」的数据准备的 gRPC 与 WebSocket。由
-Crashlytics 驱动的真实修复。以及不再是手工仪式的版本发布。
+日常开发中，我使用编码智能体，并为团队设计这套工作流。审查者的工作不只是找出智能体的
+错误，而是把每一个反复出现的错误变成规则、审查智能体或 hook，让同样的问题不必审查两次。
 
-在咨询业务里，同一时期：一套包含 Flutter 移动端与 React 网页端的损耗控制系统、一个基于
-NestJS 与 Prisma 的多租户平台、一条带 EV 计算的赔率处理流程，以及 Terraform 与 CI。
+2026 年，我与另外两名工程师并行联合创办了 ABM Soluções，并上线了 Loss Control——一款
+按订阅收费、用于记录与分析运营损耗的 SaaS。我开发了离线优先的移动应用，使用 SQLCipher
+加密数据库、同步队列，并通过 App Store、Google Play 与 Mercado Pago 处理订阅；同时设计了
+把基于 Express 与 Prisma 的多租户 API、网页端以及二者共享的 TypeScript 契约放在一起的
+monorepo，通过 Terraform 部署到 Cloud Run。
+
+在此之前，是五年学会承担后果的时间。2017 至 2022 年，我独自维护合作社电商平台
+Recoopsol，从 Flutter 应用一直到 Django 服务端，没有人审查我的代码。在 Osiris Agtech，
+我用手机控制水培的灌溉与传感器，第一次在真实项目中使用 Clean Architecture。在 Genial
+Investimentos，我在一款受监管、高流量、容错空间很小的投资应用上工作了两年半，也正是在那里，
+我清楚地意识到：我想参与架构决策，而不是只去实现别人已经定好的架构。
 
 我在这里写的，是那些在生产环境中存活下来的做法，以及我会如何重做。我所掌握的知识有一半
 来自那些愿意把经验写下来的人。

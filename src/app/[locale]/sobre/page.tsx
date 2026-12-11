@@ -6,8 +6,14 @@ import { Mdx } from "@/content/mdx";
 import { getAbout } from "@/content/repository";
 import { ButtonAnchor } from "@/design-system/components/button";
 import { Pill } from "@/design-system/components/pill";
-import { Container } from "@/design-system/patterns/section";
+import {
+  BlockTitle,
+  Container,
+  Prompt,
+} from "@/design-system/patterns/section";
+import { getPathname } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
+import { siteUrl } from "@/lib/format";
 
 export async function generateMetadata({
   params,
@@ -16,20 +22,18 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const [t, about] = await Promise.all([
-    getTranslations({ locale, namespace: "about" }),
+    getTranslations({ locale }),
     getAbout(locale),
   ]);
-  return { title: t("title"), description: about?.data.lede };
+  if (!about) return { title: t("about.title") };
+  return {
+    title: { absolute: `${t("site.name")} — ${about.data.headline}` },
+    description: about.data.description,
+  };
 }
 
-function BlockTitle({ children }: { children: string }) {
-  return (
-    <p className="kicker mb-[18px] flex items-center gap-[11px]">
-      {children}
-      <span aria-hidden className="h-px flex-1 bg-line" />
-    </p>
-  );
-}
+const CHIP =
+  "border border-line-strong bg-surface-2 px-[10px] py-[6px] text-[13px] font-medium text-fg-2 no-underline transition-colors duration-200 ease-ui hover:border-cyan hover:text-cyan";
 
 export default async function AboutPage({
   params,
@@ -42,55 +46,77 @@ export default async function AboutPage({
   if (!about) notFound();
 
   const { data } = about;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: t("site.name"),
+    jobTitle: data.headline,
+    description: data.description,
+    url: new URL(getPathname({ href: "/sobre", locale }), siteUrl()).toString(),
+    image: new URL("/media/gustavo.jpg", siteUrl()).toString(),
+    email: `mailto:${data.email}`,
+    address: { "@type": "PostalAddress", addressLocality: data.location },
+    sameAs: data.links.map((l) => l.href),
+    knowsAbout: data.tools.flatMap((g) => g.items),
+  };
 
   return (
-    <Container className="py-[62px]">
-      <div className="grid items-start gap-11 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <aside className="overflow-hidden rounded-card border border-line bg-surface shadow-e2 lg:sticky lg:top-5">
-          <div className="relative aspect-4/5 bg-recess">
-            <Image
-              src="/media/gustavo.jpg"
-              alt={t("site.name")}
-              fill
-              priority
-              sizes="(max-width: 1024px) 100vw, 280px"
-              className="object-cover"
-            />
+    <Container className="pt-14 pb-[62px]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <div className="grid items-start gap-11 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <aside className="grid gap-4 lg:sticky lg:top-[84px]">
+          <div className="px-corners px-frame [--frame:var(--color-magenta)]">
+            <div className="px-corners relative aspect-4/5">
+              <Image
+                src="/media/gustavo.jpg"
+                alt={t("site.name")}
+                fill
+                priority
+                sizes="(max-width: 1024px) 100vw, 260px"
+                className="object-cover"
+              />
+            </div>
           </div>
-          <div className="grid gap-[9px] border-t border-line px-[17px] py-[15px]">
-            <b className="text-[15.5px] font-semibold tracking-[-0.01em]">
-              {t("site.name")}
-            </b>
-            <span className="text-[13px] leading-[1.5] text-fg-2">
-              {data.headline}
-            </span>
-            <span className="label">{data.location}</span>
-            <div className="flex flex-wrap gap-[6px]">
-              {data.links.map((l) => (
-                <a
-                  key={l.label}
-                  href={l.href}
-                  className="rounded-full border border-line bg-surface-2 px-[11px] py-[5px] text-[13px] font-medium text-fg-2 no-underline transition-colors duration-200 ease-ui hover:border-teal-line hover:text-teal"
-                >
-                  {l.label}
+          <div className="px-corners px-frame">
+            <div className="px-corners grid gap-[10px] bg-surface px-[18px] py-4">
+              <b className="font-[family-name:var(--font-pixel)] text-[17px] font-medium tracking-[0.03em]">
+                {t("site.name")}
+              </b>
+              <span className="text-[13px] leading-[1.5] text-fg-2">
+                {data.headline}
+              </span>
+              <span className="label text-fg">
+                <span aria-hidden className="text-cyan">
+                  ●
+                </span>{" "}
+                online · {data.location}
+              </span>
+              <div className="flex flex-wrap gap-[6px]">
+                {data.links.map((l) => (
+                  <a key={l.label} href={l.href} className={CHIP}>
+                    {l.label}
+                  </a>
+                ))}
+                <a href={`mailto:${data.email}`} className={CHIP}>
+                  {t("about.email")}
                 </a>
-              ))}
-              <a
-                href={`mailto:${data.email}`}
-                className="rounded-full border border-line bg-surface-2 px-[11px] py-[5px] text-[13px] font-medium text-fg-2 no-underline transition-colors duration-200 ease-ui hover:border-teal-line hover:text-teal"
-              >
-                {t("about.email")}
-              </a>
+              </div>
             </div>
           </div>
         </aside>
 
-        <div className="grid gap-10">
-          <div>
-            <h1 className="m-0 mb-4 text-[clamp(30px,4.4vw,46px)] leading-[1.08] font-bold tracking-[-0.035em]">
+        <div className="grid gap-14">
+          <div className="grid gap-[14px]">
+            <Prompt>whoami</Prompt>
+            <h1 className="m-0 text-[42px] leading-[1.15] font-normal tracking-[0.06em] [text-shadow:0_3px_0_#000]">
               {t("about.title")}
             </h1>
-            <p className="m-0 max-w-[54ch] text-xl leading-[1.55] tracking-[-0.012em]">
+            <p className="m-0 max-w-[54ch] text-[20px] leading-[1.55] font-medium text-fg">
               {data.lede}
             </p>
           </div>
@@ -100,48 +126,19 @@ export default async function AboutPage({
           </div>
 
           <div>
-            <BlockTitle>{t("about.tools")}</BlockTitle>
-            {/* número ímpar de grupos deixaria a última célula vazia: o último
-                cartão ocupa a linha inteira em vez de ficar órfão */}
-            <div className="grid gap-[13px] sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2">
-              {data.tools.map((g) => (
-                <div
-                  key={g.group}
-                  className="grid content-start gap-[10px] rounded-card border border-line bg-surface px-5 py-[19px] shadow-e1"
-                >
-                  <h3 className="kicker m-0">{g.group}</h3>
-                  {g.note ? (
-                    <p className="m-0 text-[13.5px] leading-[1.55] text-fg-2">
-                      {g.note}
-                    </p>
-                  ) : null}
-                  <div className="flex flex-wrap gap-[6px]">
-                    {g.items.map((item) => (
-                      <Pill key={item}>{item}</Pill>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
             <BlockTitle>{t("about.howIWork")}</BlockTitle>
-            <div className="grid gap-[13px] sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2">
               {data.principles.map((p, i) => (
-                <div
-                  key={p.title}
-                  className="grid content-start gap-2 rounded-card border border-line bg-surface px-5 py-[19px] shadow-e1"
-                >
-                  <span className="tabular label">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <h3 className="m-0 text-base font-semibold tracking-[-0.015em]">
-                    {p.title}
-                  </h3>
-                  <p className="m-0 text-[14.5px] leading-[1.62] text-fg-2">
-                    {p.body}
-                  </p>
+                <div key={p.title} className="px-corners px-frame">
+                  <div className="px-corners grid content-start gap-2 bg-surface px-5 py-[19px]">
+                    <span className="tabular label text-magenta">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <h3 className="m-0 text-base font-semibold">{p.title}</h3>
+                    <p className="m-0 text-[14.5px] leading-[1.62] text-fg-2">
+                      {p.body}
+                    </p>
+                  </div>
                 </div>
               ))}
             </div>
@@ -153,21 +150,19 @@ export default async function AboutPage({
               {data.timeline.map((item, i) => (
                 <div
                   key={`${item.org}-${item.when}`}
-                  className={`grid gap-6 border-t border-line py-[18px] lg:grid-cols-[132px_minmax(0,1fr)] ${
+                  className={`grid gap-6 border-t border-line-strong py-[18px] lg:grid-cols-[132px_minmax(0,1fr)] ${
                     i === data.timeline.length - 1 ? "border-b" : ""
                   }`}
                 >
-                  <div className="grid content-start gap-[5px]">
-                    <span className="tabular font-mono text-[13px] font-semibold tracking-[0.02em]">
-                      {item.when}
-                    </span>
-                    <span className="label">{item.org}</span>
-                  </div>
+                  <span className="tabular label text-cyan">{item.when}</span>
                   <div>
-                    <h3 className="m-0 mb-[5px] text-[17.5px] font-semibold tracking-[-0.02em]">
-                      {item.role}
+                    <h3 className="m-0 mb-[3px] text-[17.5px] font-semibold">
+                      {item.org}
                     </h3>
-                    <p className="m-0 mb-[9px] max-w-[58ch] text-[15px] text-fg-2">
+                    <p className="m-0 mb-[9px] text-[13.5px] text-fg-3">
+                      {item.role}
+                    </p>
+                    <p className="m-0 mb-[11px] max-w-[60ch] text-[15px] text-fg-2">
                       {item.body}
                     </p>
                     <div className="flex flex-wrap gap-[6px]">
@@ -182,15 +177,38 @@ export default async function AboutPage({
           </div>
 
           <div>
+            <BlockTitle>{t("about.tools")}</BlockTitle>
+            {/* número ímpar de grupos deixaria a última célula vazia: o último
+                cartão ocupa a linha inteira em vez de ficar órfão */}
+            <div className="grid gap-4 sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2">
+              {data.tools.map((g) => (
+                <div key={g.group} className="px-corners px-frame">
+                  <div className="px-corners grid content-start gap-[10px] bg-surface px-5 py-[19px]">
+                    <h3 className="m-0 text-[15px] font-semibold">{g.group}</h3>
+                    {g.note ? (
+                      <p className="m-0 text-[13.5px] leading-[1.55] text-fg-2">
+                        {g.note}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-[6px]">
+                      {g.items.map((item) => (
+                        <Pill key={item}>{item}</Pill>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
             <BlockTitle>{t("about.talk")}</BlockTitle>
             <p className="m-0 mb-[18px] max-w-[60ch] text-[15.5px] text-fg-2">
               {data.contact}
             </p>
-            <div className="flex flex-wrap gap-[11px]">
-              <ButtonAnchor href={`mailto:${data.email}`} variant="primary">
-                {t("about.email")}
-              </ButtonAnchor>
-            </div>
+            <ButtonAnchor href={`mailto:${data.email}`} variant="primary">
+              {t("about.email")}
+            </ButtonAnchor>
           </div>
         </div>
       </div>

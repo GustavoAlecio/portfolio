@@ -1,11 +1,18 @@
+import type { CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { Post } from "@/content/schema";
-import { CoverBand } from "@/design-system/components/cover-band";
-import { categoryTone, Pill } from "@/design-system/components/pill";
+import { CategoryTag, Pill } from "@/design-system/components/pill";
+import { categoryColor, PixelCover } from "@/design-system/components/pixel-cover";
 import { Link } from "@/i18n/navigation";
 import { formatDate } from "@/lib/format";
 
-export function PostCard({ post }: { post: Post }) {
+export function PostCard({
+  post,
+  summary = true,
+}: {
+  post: Post;
+  summary?: boolean;
+}) {
   const t = useTranslations();
   const locale = useLocale();
   const { data } = post;
@@ -13,35 +20,42 @@ export function PostCard({ post }: { post: Post }) {
   return (
     <Link
       href={{ pathname: "/blog/[slug]", params: { slug: post.slug } }}
-      className="reveal group grid content-start overflow-hidden rounded-card border border-line bg-surface no-underline shadow-e1 transition-[border-color,box-shadow,transform] duration-250 ease-ui hover:-translate-y-[2px] hover:border-line-strong hover:shadow-e3"
+      style={{ "--cat": categoryColor[data.category] } as CSSProperties}
+      className="reveal group px-corners px-frame block no-underline transition-[background] duration-200 ease-ui hover:[--frame:var(--cat)]"
     >
-      <CoverBand
-        seed={post.slug}
-        category={data.category}
-        className="h-[76px] border-b border-line"
-      />
-      <div className="grid content-start gap-[14px] p-6">
-        <div className="flex flex-wrap items-center gap-[10px]">
-          <Pill tone={categoryTone[data.category] ?? "neutral"}>
-            {t(`blog.categories.${data.category}`)}
-          </Pill>
-          <span className="label">
-            {formatDate(data.publishedAt, locale)}
-            {" · "}
-            {t("blog.readingTime", { minutes: post.readingMinutes })}
-          </span>
-          {/* o índice também avisa: senão o leitor abre esperando o próprio idioma */}
-          {post.isFallback ? (
-            <Pill tone="amber">{t("blog.fallbackLabel")}</Pill>
-          ) : null}
+      <div className="px-corners flex flex-col bg-surface">
+        <div className="aspect-160/64 border-b-2 border-(--cat)">
+          <PixelCover seed={post.slug} category={data.category} />
         </div>
-        <h3 className="m-0 text-[19px] leading-[1.32] font-semibold tracking-[-0.02em]">
-          {data.title}
-        </h3>
-        <p className="m-0 text-[14.5px] text-fg-2">{data.summary}</p>
-        <span className="mt-[2px] inline-flex items-center gap-[7px] text-[14px] font-medium text-teal transition-[color,gap] duration-200 ease-ui group-hover:gap-3 group-hover:text-teal">
-          {t("blog.read")} →
-        </span>
+        <div className="flex flex-col gap-[10px] px-[22px] pt-5 pb-[22px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="label">
+              {formatDate(data.publishedAt, locale)}
+              {" · "}
+              {t("blog.readingTime", { minutes: post.readingMinutes })}
+            </span>
+            <span className="flex flex-wrap gap-[6px]">
+              {/* o índice também avisa: senão o leitor abre esperando o próprio idioma */}
+              {post.isFallback ? (
+                <Pill tone="yellow">{t("blog.fallbackLabel")}</Pill>
+              ) : null}
+              <CategoryTag category={data.category}>
+                {t(`blog.categories.${data.category}`)}
+              </CategoryTag>
+            </span>
+          </div>
+          <h3 className="m-0 text-[18px] leading-[1.32] font-semibold text-fg">
+            {data.title}
+          </h3>
+          {summary ? (
+            <p className="m-0 text-[14.5px] leading-[1.55] text-fg-2">
+              {data.summary}
+            </p>
+          ) : null}
+          <span className="inline-flex items-center gap-[7px] text-[14px] font-medium text-cyan transition-[gap] duration-200 ease-ui group-hover:gap-3">
+            {t("blog.read")} →
+          </span>
+        </div>
       </div>
     </Link>
   );

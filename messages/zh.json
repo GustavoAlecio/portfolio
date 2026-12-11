@@ -11,13 +11,10 @@
     "language": "语言"
   },
   "home": {
-    "greeting": "你好，我是 Gustavo。",
-    "available": "可承接咨询项目",
-    "headlineStart": "打造",
-    "headlineAccent": "实时响应",
-    "headlineEnd": "的移动应用",
-    "lede": "自 2017 年起从事 Flutter、Android 与 iOS 开发，专注于「延迟即需求」的领域：实时赔率、受监管的推送、长时间保持的数据流。",
-    "photoCaption": "巴西库亚巴 · 移动端技术负责人",
+    "greeting": "你好，我是 Gustavo",
+    "headline": "贯穿应用、后端与模型的工程。",
+    "lede": "自 2017 年起使用 Flutter，在生产环境中构建 LLM 系统，担任技术负责人也从未离开代码。",
+    "photoCaption": "在线 · 巴西库亚巴",
     "ctaBlog": "阅读博客",
     "latest": "近期文章",
     "allPosts": "全部文章",

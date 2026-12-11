@@ -17,7 +17,7 @@ export default async function OpengraphImage({
   const { locale } = await params;
   const t = await getTranslations({ locale });
 
-  const title = `${t("home.headlineStart")} ${t("home.headlineAccent")}${t("home.headlineEnd")}`;
+  const title = t("home.headline");
   const footer = `${t("site.name")} · ${t("site.role")}`;
 
   const fonts = await loadOgFonts(locale, {

@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getPosts } from "@/content/repository";
 import { Link } from "@/i18n/navigation";
@@ -6,9 +5,9 @@ import type { Locale } from "@/i18n/routing";
 import { LangSwitcher } from "./lang-switcher";
 
 const navItem =
-  "block rounded-full px-[13px] py-[8px] no-underline text-[14px] font-medium text-fg-2 " +
+  "block px-[12px] py-[9px] no-underline text-[14px] font-medium text-fg-2 " +
   "transition-colors duration-200 ease-ui " +
-  "hover:bg-surface-2 hover:text-fg aria-[current=page]:bg-teal-wash aria-[current=page]:text-teal";
+  "hover:text-fg aria-[current=page]:bg-cyan-wash aria-[current=page]:text-cyan";
 
 export async function SiteHeader() {
   const [t, locale] = await Promise.all([getTranslations(), getLocale()]);
@@ -18,22 +17,23 @@ export async function SiteHeader() {
   const posts = await getPosts(locale as Locale);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-[8px]">
-      <div className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-4 px-[26px] py-[10px]">
+    <header className="sticky top-0 z-40 border-b border-line-strong bg-bg/90 backdrop-blur-[8px]">
+      <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-6 py-[10px]">
+        {/* a marca fica em pixel em todo idioma, inclusive no zh */}
         <Link
           href="/"
-          className="flex items-center gap-[10px] text-fg no-underline"
+          aria-label={t("site.name")}
+          className="font-[family-name:var(--font-pixelify)] text-[18px] font-medium tracking-[0.03em] text-fg no-underline"
         >
-          <Image
-            src="/media/gustavo.jpg"
-            alt=""
-            width={34}
-            height={34}
-            className="size-[34px] rounded-full object-cover"
-          />
-          <b className="text-[15px] font-semibold tracking-[-0.01em]">
-            {t("site.name")}
-          </b>
+          {t("site.name")
+            .toUpperCase()
+            .split(" ")
+            .map((part, i) => (
+              <span key={part}>
+                {i > 0 ? <span className="text-magenta">.</span> : null}
+                {part}
+              </span>
+            ))}
         </Link>
 
         <div className="flex flex-wrap items-center gap-[14px]">

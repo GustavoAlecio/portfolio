@@ -4,14 +4,14 @@ import { cn } from "@/lib/cn";
 
 const base =
   "inline-flex items-center gap-2 text-[15px] font-semibold " +
-  "px-[22px] py-[12px] rounded-full border no-underline cursor-pointer " +
-  "transition-[color,border-color,box-shadow,transform,background] duration-200 ease-ui";
+  "px-[22px] py-[12px] no-underline cursor-pointer " +
+  "transition-[color,border-color,background] duration-200 ease-ui";
 
 const variants = {
-  primary:
-    "bg-fg border-fg text-surface hover:bg-teal-deep hover:border-teal-deep",
+  primary: "px-corners bg-magenta text-on-accent hover:bg-cyan",
+  // fundo próprio: sobre o hero, estrela e janela apareceriam através do botão
   outline:
-    "bg-transparent border-line-strong text-fg hover:border-teal-line hover:text-teal hover:bg-surface",
+    "border-2 border-fg bg-bg/70 py-[10px] text-fg hover:border-cyan hover:text-cyan",
 } as const;
 
 type Variant = keyof typeof variants;

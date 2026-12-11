@@ -9,9 +9,10 @@ import {
   getPostSlugs,
   getRelatedPosts,
 } from "@/content/repository";
-import { categoryTone, Pill } from "@/design-system/components/pill";
+import { CategoryTag } from "@/design-system/components/pill";
+import { PixelCover } from "@/design-system/components/pixel-cover";
 import { PostCard } from "@/design-system/patterns/post-card";
-import { Container } from "@/design-system/patterns/section";
+import { BlockTitle, Container } from "@/design-system/patterns/section";
 import { htmlLang, locales, routing, type Locale } from "@/i18n/routing";
 
 export async function generateStaticParams() {
@@ -63,14 +64,19 @@ export default async function PostPage({
   return (
     <>
       <div className="reading-progress" aria-hidden />
-      <Container className="py-[62px]">
+      <Container className="pt-6 pb-[62px]">
+        <div className="px-corners px-frame mb-10">
+          <div className="px-corners aspect-160/40">
+            <PixelCover seed={slug} category={post.data.category} />
+          </div>
+        </div>
         <div className="grid items-start gap-11 lg:grid-cols-[minmax(0,1fr)_216px]">
           <article>
-            <header className="mb-[30px]">
-              <div className="mb-[14px] flex flex-wrap items-center gap-[10px]">
-                <Pill tone={categoryTone[post.data.category] ?? "neutral"}>
+            <header className="mb-[30px] border-b border-line-strong pb-[30px]">
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                <CategoryTag category={post.data.category}>
                   {t(`blog.categories.${post.data.category}`)}
-                </Pill>
+                </CategoryTag>
                 <span className="label">
                   {formatDate(post.data.publishedAt, locale)}
                   {" · "}
@@ -78,13 +84,17 @@ export default async function PostPage({
                 </span>
               </div>
 
-              <h1 className="m-0 mb-[18px] max-w-[30ch] text-[clamp(28px,4vw,42px)] leading-[1.12] font-bold tracking-[-0.032em] text-balance">
+              <h1 className="m-0 mb-[18px] max-w-[30ch] text-[clamp(28px,3.6vw,40px)] leading-[1.25] text-balance">
                 {post.data.title}
               </h1>
 
+              <p className="m-0 max-w-[60ch] text-[18px] leading-[1.6] text-fg-2">
+                {post.data.summary}
+              </p>
+
               {post.isFallback ? (
-                <div className="flex items-start gap-3 rounded-control border border-amber-line bg-amber-wash px-4 py-[13px] text-[14.5px] text-fg-2">
-                  <b className="pt-[3px] text-[13px] font-semibold whitespace-nowrap text-amber">
+                <div className="mt-5 flex items-start gap-3 border border-yellow-line bg-yellow-wash px-4 py-[13px] text-[14.5px] text-fg-2">
+                  <b className="pt-[3px] text-[13px] font-semibold whitespace-nowrap text-yellow">
                     {t("blog.fallbackLabel")}
                   </b>
                   <span>{t("blog.fallbackNotice")}</span>
@@ -97,9 +107,9 @@ export default async function PostPage({
             </div>
 
             {related.length > 0 ? (
-              <section className="mt-[62px] border-t border-line pt-[30px]">
-                <span className="kicker">{t("blog.related")}</span>
-                <div className="mt-[18px] grid gap-5 sm:grid-cols-2">
+              <section className="mt-[62px]">
+                <BlockTitle>{t("blog.related")}</BlockTitle>
+                <div className="grid gap-5 sm:grid-cols-2">
                   {related.map((item) => (
                     <PostCard key={item.slug} post={item} />
                   ))}
@@ -110,13 +120,16 @@ export default async function PostPage({
 
           {headings.length > 1 ? (
             <aside className="grid gap-[11px] lg:sticky lg:top-[84px]">
-              <span className="kicker">{t("blog.onThisPage")}</span>
-              <ol className="m-0 grid list-none gap-[2px] border-l border-line p-0">
+              <span className="kicker">
+                <span className="text-magenta">{"// "}</span>
+                {t("blog.onThisPage")}
+              </span>
+              <ol className="m-0 grid list-none gap-[2px] border-l-2 border-line-strong p-0">
                 {headings.map((h) => (
                   <li key={h.id}>
                     <a
                       href={`#${h.id}`}
-                      className="-ml-px block border-l border-transparent py-[6px] pl-[14px] text-sm text-fg-2 no-underline transition-[color,border-color] duration-200 ease-ui hover:border-teal-line hover:text-fg"
+                      className="-ml-[2px] block border-l-2 border-transparent py-[6px] pl-[14px] text-sm text-fg-2 no-underline transition-[color,border-color] duration-200 ease-ui hover:border-cyan hover:text-fg"
                     >
                       {h.text}
                     </a>

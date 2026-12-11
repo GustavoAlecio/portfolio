@@ -33,12 +33,12 @@ export function CodeBlock({ className, ...props }: ComponentProps<"pre">) {
         onClick={copy}
         aria-label={t("copy")}
         className={cn(
-          "label absolute top-[10px] right-[10px] rounded-[6px] border px-[9px] py-[5px]",
-          "text-[10px] transition-[opacity,color,border-color] duration-200 ease-ui",
+          "kicker absolute top-[10px] right-[10px] border px-[9px] py-[5px]",
+          "text-[11px] transition-[opacity,color,border-color] duration-200 ease-ui",
           // fica fora do caminho até o mouse chegar, mas volta no foco por teclado
           "opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100",
           copied
-            ? "border-teal-line text-teal"
+            ? "border-cyan-line text-cyan"
             : "border-white/15 text-white/55 hover:border-white/35 hover:text-white/90",
         )}
       >

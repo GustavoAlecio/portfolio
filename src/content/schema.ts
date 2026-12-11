@@ -64,6 +64,8 @@ export type Doc<T> = {
 
 export const aboutFrontmatterSchema = z.object({
   lede: z.string(),
+  /** Meta description da página: o lede passa do corte de ~155 caracteres do Google. */
+  description: z.string(),
   /** Posicionamento de senioridade — o que você é, não onde trabalha. */
   headline: z.string(),
   location: z.string(),

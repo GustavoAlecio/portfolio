@@ -1,9 +1,10 @@
 ---
-lede: "Engenheiro mobile especializado em Flutter desde 2017. Lidero time sem sair do código, e o problema que mais me interessa é o que aparece quando Flutter acaba e começa o nativo."
-headline: Especialista Flutter · Líder técnico · Gerente de engenharia mobile
+lede: "Staff engineer de mobile e IA. Liderei a engenharia mobile de um app de futebol em tempo real com mais de 1,4 milhão de downloads e coloquei LLM em produção tratando tudo que o modelo produz como input não confiável."
+description: "Staff Mobile & AI Engineer: Flutter desde 2017, iOS nativo, Mobile Engineering Manager e LLM em produção com RAG e validação determinística."
+headline: Staff Mobile & AI Engineer · Flutter · iOS
 location: Cuiabá, MT · Brasil
 email: gustavo.alecio2@live.com
-contact: "Me escreve se você tem um app Flutter travado em alguma coisa difícil: o nativo que não encaixa, a release que virou ritual, a arquitetura que parou o time. Trabalho como contratado (PJ) ou em vaga sênior, e time de fora do Brasil não é problema pra mim."
+contact: "Me escreve se você tem um problema que atravessa app, back-end e modelo: o nativo que não encaixa no Flutter, a feature de LLM que inventa dado, a arquitetura que parou o time. Trabalho como contratado (PJ) ou em vaga staff ou sênior, e time de fora do Brasil não é problema pra mim."
 links:
   - label: GitHub
     href: "https://github.com/GustavoAlecio"
@@ -12,102 +13,118 @@ links:
 tools:
   - group: Flutter e Dart
     note: Onde escrevo a maior parte do código, desde 2017.
-    items: [Flutter, Dart, BLoC, Cubit, freezed, go_router, Isolates, deep links]
+    items: [Flutter, Dart, BLoC, Riverpod, go_router, Platform Channels]
+  - group: LLM e IA aplicada
+    note: Geração com validação determinística, RAG agêntico com autorização fora do modelo, roteamento e fallback entre provedores. Agentes de código no fluxo do time.
+    items: [Python, Claude, AWS Bedrock, RAG, pgvector, embeddings, tool calling, prompt caching, Claude Code]
   - group: iOS nativo
     note: Swift de verdade, não só ponte — widget, extensão e ciclo de vida.
-    items: [Swift, ActivityKit, WidgetKit, Dynamic Island, StoreKit, CarPlay, APNs, Platform Channels]
+    items: [Swift, ActivityKit, WidgetKit, Dynamic Island, StoreKit, CarPlay, APNs, App Attest]
   - group: Android
     note: Camada de integração e configuração. Kotlin não é minha linguagem principal.
-    items: [Platform Channels, Gradle, FCM, Play Billing, ProGuard/R8]
-  - group: Arquitetura e testes
+    items: [Gradle, FCM, Play Billing, Play Integrity, R8]
+  - group: Arquitetura e tempo real
     note: Pacotes modulares com fronteira de dependência declarada.
-    items: [Clean Architecture, DDD, SOLID, TDD, mocktail, bloc_test]
-  - group: Tempo real e dados
-    items: [gRPC, protobuf, WebSocket, REST, GraphQL, PostgreSQL, Prisma, Hive]
-  - group: Estabilidade e entrega
-    note: Publicação de versão como processo automatizado, não como tarde de trabalho manual.
-    items: [Firebase Crashlytics, Firebase Performance, GitHub Actions, Codemagic, Fastlane]
-  - group: Produto e monetização
-    items: [Amplitude, CleverTap, ButterCMS, Stripe, in_app_purchase, Google Mobile Ads]
-  - group: IA no fluxo
-    note: Uso diário e desenho de fluxo para o time inteiro.
-    items: [Claude Code, agentes, portão de documentação no CI]
+    items: [Clean Architecture, DDD, TDD, WebSocket, gRPC, SQLCipher]
+  - group: Back-end, nuvem e entrega
+    note: O suficiente para entregar o produto inteiro, do modelo à loja.
+    items: [NestJS, Node.js, Go, PostgreSQL, Prisma, GCP Cloud Run, Terraform, GitHub Actions, Codemagic, Crashlytics]
 principles:
+  - title: O modelo não é fonte de verdade nem de autorização
+    body: Número que o LLM escreve precisa existir na fonte, e a identidade do usuário nunca passa pelo prompt. Tudo que o modelo produz, inclusive argumento de ferramenta, é input não confiável.
   - title: Fronteira de módulo é explícita ou não existe
     body: Pacote só se sustenta quando a dependência entre eles é declarada e verificável. Sem isso, "modular" é organização de pasta.
   - title: Estabilidade é trabalho, não sorte
     body: Crash tem causa raiz, e causa raiz aparece em cluster de Crashlytics, não em palpite. Tratar publicação como evento de engenharia mudou mais o produto que qualquer refactor.
   - title: Publicar não pode depender de gente lembrando
     body: Enquanto subir versão exige alguém seguindo um passo a passo, a frequência de entrega é limitada pela agenda dessa pessoa. Automatizar assinatura e envio é decisão de arquitetura.
-  - title: Documentação com portão no CI
-    body: Documento que ninguém é obrigado a atualizar apodrece. Amarrar a documentação de arquitetura a uma verificação no pipeline é o que a mantém verdadeira.
+  - title: Decisão técnica é escrita, tem dono e tem portão
+    body: Decisão que vive em conversa se perde na próxima troca de time. Registro o trade-off em ADR com quem responde por ele, e amarro a documentação de arquitetura a uma verificação no CI, porque documento que ninguém é obrigado a atualizar apodrece.
 timeline:
-  - when: 2024 — hoje
+  - when: 2024 — 2026
     org: R10 Score
-    role: Gerente de engenharia mobile
-    body: Plataforma de dados esportivos em tempo real. Lidero o time mobile mantendo contribuição direta em Flutter e Swift.
-    stack: [Flutter, Swift, ActivityKit, WebSocket, GitHub Actions]
+    role: Mobile Engineering Manager · antes Tech Lead e Senior Flutter Developer
+    body: Estatística de futebol em tempo real, com mais de 1,4 milhão de downloads e pico de cerca de 207 mil usuários ativos por mês. Liderei o time mobile (4 engenheiros, com pico de 8 a 10) sem largar o código, e entreguei análises de partida geradas por LLM com validação determinística.
+    stack: [Flutter, Swift, ActivityKit, WebSocket, Python, LLM, Codemagic]
+  - when: "2026"
+    org: ABM Soluções
+    role: Cofundador e Lead Software Engineer · paralelo à R10
+    body: Lançamos o Loss Control, SaaS com cobrança recorrente para registrar e analisar perdas operacionais, num time de três engenheiros em todas as frentes.
+    stack: [Flutter, React Native, Node.js, Prisma, React, GCP, Terraform]
   - when: 2022 — 2024
     org: Genial Investimentos
-    role: Desenvolvedor Flutter sênior
+    role: Senior Flutter Developer
     body: Aplicativo de investimento com volume alto, sob regulação financeira. Via TIVIT e depois Squad Premium.
     stack: [Flutter, Cubit, REST, CMS]
   - when: 2021 — 2022
     org: Osiris Agtech
-    role: Desenvolvedor Flutter · meio período
+    role: Flutter Developer · meio período
     body: Automação de hidroponia e comércio eletrônico integrado, com monitoramento e controle pelo celular.
     stack: [Flutter, MobX, GraphQL, PostgreSQL]
   - when: 2017 — 2022
     org: Fundação Uniselva
-    role: Desenvolvedor Flutter · meio período
+    role: Flutter Developer · meio período
     body: Responsável sozinho pelo Recoopsol, plataforma de comércio eletrônico de cooperativa, do aplicativo ao servidor.
     stack: [Flutter, Django, PostgreSQL]
 ---
 
-Construo aplicativos móveis desde 2017, quase sempre em Flutter. Nesse tempo fiz de
-tudo um pouco: o aplicativo de uma cooperativa que eu mantinha sozinho, automação de
-estufa controlada pelo celular, jornadas de investimento em ambiente regulado e,
-hoje, placar esportivo ao vivo com Live Activities escritas em Swift. Também quebrei
-um aplicativo em treze pacotes, troquei entrega manual por processo automatizado, e
-passei de desenvolvedor sênior a gerente de engenharia mobile em cinco meses. Em
-paralelo mantenho uma consultoria, onde eu entrego o produto inteiro: aplicativo,
-API, banco, infraestrutura.
+Sou engenheiro de software com Flutter desde 2017 e, nos últimos anos, com LLM em
+produção. Começo quase sempre pelo aplicativo e vou até onde o problema estiver: o
+nativo em Swift, o back-end, a infraestrutura, o modelo. Meu último cargo foi Mobile
+Engineering Manager na R10 Score, onde respondi pela engenharia mobile de um app com
+mais de 1,4 milhão de downloads sem sair do código.
 
-Comecei em 2017 na Fundação Uniselva, sozinho. O Recoopsol, plataforma de comércio
-eletrônico de uma cooperativa, era meu do aplicativo Flutter até o servidor em Django
-com PostgreSQL. Não tinha ninguém pra revisar meu código. Isso é péssimo pra
-qualidade e ótimo pra aprender consequência. Em 2021 somei a Osiris Agtech, onde o
-problema era mais físico: automação de hidroponia, com irrigação, solução nutritiva e
-sensores controlados pelo celular. Foi ali que usei MobX e Clean Architecture pela
-primeira vez num aplicativo de verdade, e mexi também no que estava atrás, modelando
-dados com GraphQL, Prisma e PostgreSQL.
+Entrei na R10 em outubro de 2024 como sênior. Um mês depois eu liderava o time, cinco
+meses depois respondia pela engenharia mobile: arquitetura, planejamento de entrega e
+padrões de engenharia para um time de 4 engenheiros, com pico de 8 a 10, e mais de 180
+PRs mergeados por mim em dez meses. O que me levou lá foi assumir o nativo. Em Swift,
+com ActivityKit e WidgetKit, escrevi as Live Activities e a Dynamic Island do placar
+ao vivo: o cronômetro que acompanha a fase da partida, a tabela mudando de posição e a
+disputa de pênalti atualizando na tela de bloqueio cobrança por cobrança. No primeiro
+mês foram cerca de 50 mil Live Activities iniciadas e 91 mil atualizações de placar.
 
-Em 2022 entrei na Genial Investimentos, primeiro pela TIVIT e depois pela Squad
-Premium. Foram dois anos e meio num aplicativo de investimento com volume alto e
-pouca margem pra erro. Trabalhei em cartão de crédito, boleto, produtos de seguro e
-conteúdo servido por CMS, usando Cubit para estado e EventBus para fazer conversarem
-funcionalidades que não se conheciam. Aprendi ali a fazer animação e transição que
-aguentam produção, e a construir componente pensando em quem vai reusar. Foi também
-onde ficou claro que eu queria decidir arquitetura em vez de só implementar a que já
-estava lá.
+O resto não aparece na tela. Onze pacotes Flutter com fronteira de dependência
+declarada. Notificação isolada em pacote próprio, entregando cerca de 4,5 milhões de
+push por mês. Transporte REST e WebSocket, com pico de mais de 18 mil conexões
+simultâneas, protegido por certificate pinning e atestação de dispositivo. Crashlytics
+guiando correção de verdade: crash-free de cerca de 84% para 99,8% no Android e 97% no
+iOS. E publicação de versão que deixou de ser ritual manual, indo de cerca de uma para
+1,7 versão por mês.
 
-Entrei na R10 Score em outubro de 2024 como sênior. Um mês depois eu liderava o time,
-cinco meses depois respondia pela engenharia mobile. O que me levou lá foi assumir o
-nativo. Em Swift, com ActivityKit e WidgetKit, escrevi o cronômetro que acompanha a
-fase da partida, a contagem regressiva antes do apito, a tabela mudando de posição ao
-vivo e a disputa de pênalti atualizando na tela de bloqueio cobrança por cobrança,
-com o aplicativo Flutter do outro lado conversando por Platform Channel. No Android
-meu papel é a integração: Gradle, FCM, Billing, canal de plataforma.
+A parte de IA começou pelo erro mais caro que um texto gerado pode ter. O gerador de
+análises pré-jogo, em Python com Claude, publicou para assinantes um número que não
+existia nos dados. Instrução no prompt é pedido, não garantia, então a correção foi
+determinística: todo número do texto precisa existir na fonte e bater com o que o app
+já exibe, ou o texto não vai ao ar. Levei a mesma desconfiança para os sistemas
+seguintes. No Partners, a plataforma de afiliados e comissões do Grupo OTG, do qual a
+R10 faz parte, escrevi o ADR e liderei, do desenho à produção, um chat com RAG
+agêntico em NestJS e pgvector: o escopo do usuário sai do token e fica preso na
+ferramenta, fora do alcance do modelo. A bateria de 45 testes automatizados de prompt
+injection, acesso a dados de outro usuário e vazamento de dado pessoal fechou sem
+nenhum vazamento entre usuários. No agente de PO que construí para a R10, ligado ao
+Slack e ao Azure DevOps, cada tarefa vai para o menor modelo que resolve, com retry,
+fallback entre provedores e custo medido por funcionalidade.
 
-Depois vieram as coisas que não aparecem na tela. Treze pacotes com fronteira de
-dependência declarada. Notificação isolada em pacote próprio. Compra dentro do
-aplicativo com StoreKit. gRPC e WebSocket para dado que precisa chegar agora.
-Crashlytics guiando correção de verdade. E publicação de versão que deixou de ser
-ritual manual.
+No dia a dia, desenvolvo com agentes de código e desenho esse fluxo para o time. O
+trabalho de quem revisa não é só achar o erro do agente: é transformar cada erro
+repetido em regra, agente de review ou hook, para não revisar a mesma coisa duas
+vezes.
 
-Na consultoria, no mesmo período: controle de perdas com mobile em Flutter e web em
-React, plataforma multi-tenant em NestJS com Prisma, um pipeline de odds com cálculo
-de EV, Terraform e CI.
+Em 2026, em paralelo, cofundei a ABM Soluções com mais dois engenheiros e lançamos o
+Loss Control, um SaaS com cobrança recorrente para registrar e analisar perdas
+operacionais. Fiz o aplicativo offline-first, com banco cifrado em SQLCipher, fila de
+sincronização e assinatura pela App Store, Google Play e Mercado Pago, e desenhei o
+monorepo que junta a API multi-tenant em Express e Prisma, a web e os contratos em
+TypeScript compartilhados entre elas, com deploy no Cloud Run via Terraform.
+
+Antes disso, foram cinco anos aprendendo consequência. De 2017 a 2022 mantive sozinho
+o Recoopsol, plataforma de comércio eletrônico de uma cooperativa, do aplicativo
+Flutter ao servidor em Django, sem ninguém pra revisar meu código. Na Osiris Agtech
+controlei irrigação e sensores de hidroponia pelo celular e usei Clean Architecture
+pela primeira vez num aplicativo de verdade. Na Genial Investimentos passei dois anos
+e meio num aplicativo de investimento regulado, com volume alto e pouca margem pra
+erro, e foi ali que ficou claro que eu queria decidir arquitetura em vez de só
+implementar a que já estava lá.
 
 Escrevo aqui sobre o que sobreviveu a produção e o que eu faria diferente. Metade do
 que eu sei veio de gente que teve o trabalho de escrever.
