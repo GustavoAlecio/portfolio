@@ -8,7 +8,23 @@ import { CodeBlock } from "@/design-system/components/code-block";
 import { MediaFrame } from "@/design-system/components/media-frame";
 import { remarkCjkTighten } from "./remark-cjk-tighten";
 
-const components = { MediaFrame, pre: CodeBlock };
+// o next-mdx-remote bloqueia expressões JS no MDX, então o componente exposto
+// ao conteúdo recebe só props de string, e não o objeto `item`
+function Figure(props: {
+  src: string;
+  alt: string;
+  aspect?: string;
+  caption?: string;
+}) {
+  return (
+    <MediaFrame
+      item={{ kind: "image", aspect: "16/9", ...props }}
+      className="my-8"
+    />
+  );
+}
+
+const components = { Figure, pre: CodeBlock };
 
 export function Mdx({ source }: { source: string }) {
   return (
