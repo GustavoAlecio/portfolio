@@ -1,34 +1,23 @@
 import { defineRouting } from "next-intl/routing";
 
-export const locales = ["pt", "en", "zh"] as const;
+export const locales = ["pt", "en"] as const;
 export type Locale = (typeof locales)[number];
 
 export const localeNames: Record<Locale, string> = {
   pt: "PT",
   en: "EN",
-  zh: "中文",
 };
 
-/**
- * Tag BCP 47 para `<html lang>` e `hreflang`. `zh` genérico não distingue
- * simplificado de tradicional — `zh-Hans` diz explicitamente que é simplificado,
- * e a regra CSS de CJK casa por `[lang^="zh"]`.
- */
+/** Tag BCP 47 para `<html lang>` e `hreflang`. */
 export const htmlLang: Record<Locale, string> = {
   pt: "pt-BR",
   en: "en",
-  zh: "zh-Hans",
 };
 
-/**
- * Ordem de fallback quando a tradução do documento não existe. Não é o locale
- * padrão para todos: para quem lê chinês, inglês é muito mais útil que
- * português.
- */
+/** Ordem de fallback quando a tradução do documento não existe. */
 export const fallbackChain: Record<Locale, Locale[]> = {
-  pt: ["en", "zh"],
-  en: ["pt", "zh"],
-  zh: ["en", "pt"],
+  pt: ["en"],
+  en: ["pt"],
 };
 
 /**
@@ -41,7 +30,7 @@ export const routing = defineRouting({
   localePrefix: "as-needed",
   pathnames: {
     "/": "/",
-    "/sobre": { pt: "/sobre", en: "/about", zh: "/about" },
+    "/sobre": { pt: "/sobre", en: "/about" },
     "/blog": "/blog",
     "/blog/[slug]": "/blog/[slug]",
   },

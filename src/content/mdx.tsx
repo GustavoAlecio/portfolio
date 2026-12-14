@@ -6,7 +6,6 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "@/design-system/components/code-block";
 import { MediaFrame } from "@/design-system/components/media-frame";
-import { remarkCjkTighten } from "./remark-cjk-tighten";
 
 // o next-mdx-remote bloqueia expressões JS no MDX, então o componente exposto
 // ao conteúdo recebe só props de string, e não o objeto `item`
@@ -33,7 +32,7 @@ export function Mdx({ source }: { source: string }) {
       components={components}
       options={{
         mdxOptions: {
-          remarkPlugins: [remarkGfm, remarkCjkTighten],
+          remarkPlugins: [remarkGfm],
           rehypePlugins: [
             rehypeSlug,
             [rehypeAutolinkHeadings, { behavior: "wrap" }],

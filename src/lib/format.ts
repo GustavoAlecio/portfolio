@@ -17,13 +17,6 @@ export function siteUrl() {
  * meio-dia UTC e formatar em UTC resolve para qualquer fuso.
  */
 export function formatDate(iso: string, locale: string) {
-  // zh sem região devolve "7" em `month: short`, não "7月" — montar à mão a
-  // partir do ISO evita isso e dispensa fuso por completo
-  if (locale.startsWith("zh")) {
-    const [y, m, d] = iso.split("-");
-    return `${y}年${Number(m)}月${Number(d)}日`;
-  }
-
   const date = new Date(`${iso}T12:00:00Z`);
   const parts = new Intl.DateTimeFormat(locale, {
     day: "2-digit",

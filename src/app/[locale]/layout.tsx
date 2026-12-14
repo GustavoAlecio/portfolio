@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import {
   Inter,
   JetBrains_Mono,
-  Noto_Sans_SC,
   Pixelify_Sans,
   VT323,
 } from "next/font/google";
@@ -45,17 +44,6 @@ const vt323 = VT323({
 const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains",
-  display: "swap",
-});
-
-/**
- * Noto Sans SC pesa centenas de KB mesmo subsetada, contra ~40 KB do Inter.
- * Carregar só na rota /zh não é otimização opcional, é requisito.
- */
-const notoSC = Noto_Sans_SC({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-noto-sc",
   display: "swap",
 });
 
@@ -111,14 +99,10 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
 
   // só o que componente cliente consome — o provider sem escopo serializa o
-  // arquivo de mensagens inteiro em cada página, e em zh isso não é trivial
+  // arquivo de mensagens inteiro em cada página
   const messages = await getMessages();
 
-  const isZh = (locale as Locale) === "zh";
-  // a marca continua em pixel no zh; título e data caem na CJK pelo CSS
-  const fontVars = isZh
-    ? `${notoSC.variable} ${jetbrains.variable} ${pixelify.variable}`
-    : `${inter.variable} ${jetbrains.variable} ${pixelify.variable} ${vt323.variable}`;
+  const fontVars = `${inter.variable} ${jetbrains.variable} ${pixelify.variable} ${vt323.variable}`;
 
   return (
     <html lang={htmlLang[locale as Locale]} className={fontVars}>

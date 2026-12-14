@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getTranslations } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
-import { isCjk, loadOgFonts } from "@/lib/og-font";
+import { loadOgFonts } from "@/lib/og-font";
 import { ogContentType, ogSize, ogTemplate } from "@/lib/og-template";
 
 export const size = ogSize;
@@ -20,14 +20,14 @@ export default async function OpengraphImage({
   const title = t("home.headline");
   const footer = `${t("site.name")} · ${t("site.role")}`;
 
-  const fonts = await loadOgFonts(locale, {
+  const fonts = await loadOgFonts({
     display: title,
     label: "",
     body: footer,
   });
 
   return new ImageResponse(
-    ogTemplate({ title, footer, tone: "flutter", cjk: isCjk(locale) }),
+    ogTemplate({ title, footer, tone: "flutter" }),
     { ...size, fonts },
   );
 }

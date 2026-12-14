@@ -40,8 +40,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   /**
    * Só entra no sitemap o artigo escrito naquele idioma. Rascunho já sai no
-   * `getPosts`; fallback é descartado aqui — anunciar ao Google uma URL /zh que
-   * serve texto em inglês é pedir para ser rebaixado por conteúdo duplicado.
+   * `getPosts`; fallback é descartado aqui — anunciar ao Google uma URL /en que
+   * serve texto em português é pedir para ser rebaixado por conteúdo duplicado.
    */
   const native = new Map<string, Map<Locale, Post>>();
   for (const [locale, posts] of byLocale) {

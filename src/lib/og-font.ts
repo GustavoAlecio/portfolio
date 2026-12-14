@@ -1,10 +1,7 @@
 /**
- * O Satori não lê woff2, e um título em chinês precisaria da Noto Sans SC
- * inteira — vários megabytes numa função que gera imagem.
- *
- * A API do Google Fonts aceita `text=`: ela devolve um subset com exatamente
- * os caracteres pedidos, o que resolve latino e CJK pelo mesmo caminho e mantém
- * a fonte em alguns kilobytes. Sem User-Agent de navegador o Google responde
+ * O Satori não lê woff2. A API do Google Fonts aceita `text=`: ela devolve um
+ * subset com exatamente os caracteres pedidos e mantém a fonte em alguns
+ * kilobytes. Sem User-Agent de navegador o Google responde
  * TrueType, que é o que o Satori consome; o `format()` às vezes nem vem no CSS,
  * então a regex não depende dele.
  */
@@ -32,33 +29,21 @@ async function loadGoogleFont(
 /** Papéis tipográficos do template; o Satori casa `fontFamily` pelo nome registrado. */
 export type OgRole = "display" | "label" | "body";
 
-/** As mesmas faces do site: CJK precisa de família própria ou sai tudo em tofu. */
-const FACES: Record<"latin" | "cjk", Record<OgRole, [string, number]>> = {
-  latin: {
-    display: ["Bricolage Grotesque", 700],
-    label: ["JetBrains Mono", 500],
-    body: ["Inter", 400],
-  },
-  cjk: {
-    display: ["Noto Sans SC", 700],
-    label: ["Noto Sans SC", 500],
-    body: ["Noto Sans SC", 400],
-  },
+/** As mesmas faces do site. */
+const FACES: Record<OgRole, [string, number]> = {
+  display: ["Bricolage Grotesque", 700],
+  label: ["JetBrains Mono", 500],
+  body: ["Inter", 400],
 };
 
-export function isCjk(locale: string) {
-  return locale.startsWith("zh");
-}
-
-export async function loadOgFonts(locale: string, text: Record<OgRole, string>) {
-  const faces = FACES[isCjk(locale) ? "cjk" : "latin"];
-  const roles = Object.keys(faces) as OgRole[];
+export async function loadOgFonts(text: Record<OgRole, string>) {
+  const roles = Object.keys(FACES) as OgRole[];
 
   const fonts = await Promise.all(
     roles.map(async (role) => {
       // sem `text=` o Google devolve a família inteira
       if (!text[role]) return null;
-      const [family, weight] = faces[role];
+      const [family, weight] = FACES[role];
       const data = await loadGoogleFont(family, weight, text[role]);
       return data
         ? { name: role, data, style: "normal" as const, weight: weight as 400 | 500 | 700 }

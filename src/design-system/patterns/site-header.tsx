@@ -19,7 +19,6 @@ export async function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-line-strong bg-bg/90 backdrop-blur-[8px]">
       <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-6 py-[10px]">
-        {/* a marca fica em pixel em todo idioma, inclusive no zh */}
         <Link
           href="/"
           aria-label={t("site.name")}

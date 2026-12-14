@@ -51,9 +51,6 @@
   --font-terminal: var(--font-vt323), var(--font-jetbrains), monospace;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", Menlo, monospace;
-  --font-cjk:
-    var(--font-noto-sc), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-    sans-serif;
 }
 
 @layer base {
@@ -87,40 +84,6 @@
   :focus-visible {
     outline: 2px solid var(--color-cyan);
     outline-offset: 3px;
-  }
-
-  /* ------------------------------------------------------------------------
-     CJK — nem Inter nem JetBrains Mono cobrem chinês, caixa alta não existe,
-     e tracking apertado ou largo destrói a leitura.
-     ------------------------------------------------------------------------ */
-  [lang^="zh"] {
-    --font-sans: var(--font-cjk);
-    --font-pixel: var(--font-cjk);
-    --font-terminal: var(--font-cjk);
-    line-break: strict;
-    word-break: normal;
-    overflow-wrap: normal;
-  }
-  [lang^="zh"] :is(h1, h2, h3, h4) {
-    letter-spacing: 0;
-    line-height: 1.4;
-  }
-  [lang^="zh"] :is(p, li) {
-    line-height: 1.85;
-    letter-spacing: 0.01em;
-  }
-  [lang^="zh"] .label {
-    font-size: 14px;
-  }
-  /* itálico não existe em CJK: ênfase por peso */
-  [lang^="zh"] :is(em, i) {
-    font-style: normal;
-    font-weight: 600;
-  }
-  /* número e código seguem latinos e tabulares */
-  [lang^="zh"] :is(code, pre, .tabular) {
-    font-family: var(--font-mono);
-    letter-spacing: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {

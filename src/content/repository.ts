@@ -20,10 +20,7 @@ import type { ZodType } from "zod";
 
 const ROOT = path.join(process.cwd(), "content");
 
-function readingMinutes(body: string, locale: string) {
-  // CJK conta caracteres, alfabético conta palavras
-  const cjk = (body.match(/[一-鿿]/g) ?? []).length;
-  if (locale === "zh" || cjk > 200) return Math.max(1, Math.round(cjk / 400));
+function readingMinutes(body: string) {
   const words = body.trim().split(/\s+/).length;
   return Math.max(1, Math.round(words / 220));
 }
@@ -63,7 +60,7 @@ async function readDoc<T>(
     locale,
     sourceLocale: locale,
     isFallback: false,
-    readingMinutes: readingMinutes(content, locale),
+    readingMinutes: readingMinutes(content),
     body: content,
     data: parsed.data,
   };

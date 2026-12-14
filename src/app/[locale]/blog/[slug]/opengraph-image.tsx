@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { getPost } from "@/content/repository";
 import type { Locale } from "@/i18n/routing";
 import { formatDate } from "@/lib/format";
-import { isCjk, loadOgFonts } from "@/lib/og-font";
+import { loadOgFonts } from "@/lib/og-font";
 import { ogContentType, ogSize, ogTemplate } from "@/lib/og-template";
 
 export const size = ogSize;
@@ -26,11 +26,10 @@ export default async function OpengraphImage({
   const date = post ? formatDate(post.data.publishedAt, locale) : "";
   const footer = [t("site.name"), date].filter(Boolean).join(" · ");
 
-  const cjk = isCjk(locale);
-  const fonts = await loadOgFonts(locale, {
+  const fonts = await loadOgFonts({
     display: title,
     // o subset precisa dos glifos já em caixa alta, que é como o Satori desenha
-    label: cjk ? category : category.toUpperCase(),
+    label: category.toUpperCase(),
     body: footer,
   });
 
@@ -40,7 +39,6 @@ export default async function OpengraphImage({
       eyebrow: category,
       footer,
       tone: post?.data.category as never,
-      cjk,
     }),
     { ...size, fonts },
   );
