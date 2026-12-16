@@ -6,6 +6,7 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "@/design-system/components/code-block";
 import { MediaFrame } from "@/design-system/components/media-frame";
+import { FluxoSmartDiagram } from "@/content/diagrams/fluxo-smart-diagram";
 
 // o next-mdx-remote bloqueia expressões JS no MDX, então o componente exposto
 // ao conteúdo recebe só props de string, e não o objeto `item`
@@ -23,7 +24,7 @@ function Figure(props: {
   );
 }
 
-const components = { Figure, pre: CodeBlock };
+const components = { Figure, FluxoSmartDiagram, pre: CodeBlock };
 
 export function Mdx({ source }: { source: string }) {
   return (

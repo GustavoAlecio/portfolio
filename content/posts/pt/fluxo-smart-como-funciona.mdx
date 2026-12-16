@@ -1,0 +1,352 @@
+---
+title: "Fluxo Smart, parte 1: Spec Driven Development sem ler tudo o que ele escreve"
+summary: Spec Driven Development deu rumo ao agente e me deu texto demais para ler. Como o fluxo que uso com Claude Code evoluiu para manter a qualidade passando a leitura de mim para o código, e como cada etapa funciona hoje.
+publishedAt: "2026-12-16"
+category: ia
+tags:
+  - ia
+  - agents
+  - claude-code
+  - arquitetura
+draft: true
+---
+
+Quando o desenvolvimento assistido por IA saiu do autocomplete e virou agente
+escrevendo feature inteira, faltou uma coisa: um lugar para a intenção. O agente
+recebia um pedido de duas linhas, decidia o resto sozinho e entregava algo
+plausível. Spec Driven Development (SDD) foi uma das respostas. Antes do código vem
+uma spec com os critérios de aceite, depois um plano técnico, depois as tarefas, e o
+agente implementa contra esses documentos. O GitHub publicou o spec-kit nessa linha,
+a AWS lançou o Kiro em cima da mesma ideia.
+
+O Fluxo Smart, o pipeline que uso com o Claude Code, nasceu desse modelo. E esbarrou
+no problema que todo mundo que usa SDD por um tempo encontra: texto. Cada etapa gera
+um documento, cada documento pede aprovação, e o desenvolvedor passa a revisar
+markdown em vez de código.
+
+Este post conta como o fluxo evoluiu olhando para essa balança, qualidade de um lado
+e leitura do outro, e como cada etapa funciona hoje. O repositório é público, com
+mais de 150 ciclos registrados, a maioria em Flutter:
+[smart-flow](https://github.com/GustavoAlecio/smart-flow). A parte 2 é sobre os
+números da verificação e o que quebrou.
+
+## O texto não diminuiu
+
+Comecei achando que a solução era gerar menos texto. Os ciclos arquivados mostram
+outra coisa. Somando spec, plano e tarefas, a média por ciclo foi:
+
+| Mês | Ciclos | Palavras por ciclo |
+|---|---|---|
+| Outubro | 52 | 2.566 |
+| Novembro | 95 | 4.171 |
+| Dezembro (até dia 16) | 14 | 3.966 |
+
+O que encolheu foram as instruções do próprio fluxo: as skills das etapas somavam
+cerca de 11.300 palavras na versão `v0` e hoje somam 7.500. Parte dessa diferença é
+a tradução do português para o inglês, então não trato o número como exato. Os
+documentos que o agente escreve para cada ciclo cresceram.
+
+E isso não é problema. Quem lê a spec, o plano e as tarefas inteiros é o agente
+implementador, o revisor e o QA, e para eles contexto detalhado vale mais. O custo do
+SDD nunca esteve no texto gerado. Estava no texto que *eu* precisava ler para o ciclo
+andar. A evolução do fluxo foi tirar essa leitura de mim e passar para quem consegue
+fazer melhor: código, quando a pergunta tem resposta determinística, ou um agente
+revisor, quando pede julgamento.
+
+## A balança
+
+Cada decisão do pipeline tem um juiz, e a ordem de preferência é sempre a mesma:
+
+1. **Um script**, quando a pergunta tem resposta determinística. O teste passou? O
+   analyzer reclamou? A árvore mudou desde o início da verificação?
+2. **Um agente revisor**, quando a pergunta pede julgamento. Esse diff respeita as
+   regras de arquitetura do projeto? O critério de aceite foi atendido no app
+   rodando?
+3. **Eu**, quando nenhum dos dois resolve, ou quando errar custa caro demais para
+   delegar.
+
+Já escrevi aqui que instrução no prompt é pedido, não garantia. Aqui a ideia vale para
+o processo inteiro: toda regra que importa para a qualidade sai do prompt e vira
+código, e é isso que permite eu ler menos sem a qualidade cair.
+
+O segundo princípio é falhar fechado (*fail closed*). Quando um juiz não roda,
+devolve algo malformado ou fica em dúvida, o resultado é "não aprovado". Ausência de
+reprovação não conta como aprovação. Sem essa regra, tirar o humano do caminho só
+troca revisão por esperança.
+
+## Como chegou aqui
+
+A evolução está registrada nos ADRs do repositório, e cada um tirou uma camada de
+leitura:
+
+- **Outubro, ADR 0021.** Cada etapa parava com Aprovar, Ajustar e Rejeitar sobre o
+  documento inteiro. Spec, plano e tarefas passavam pelas minhas mãos.
+- **Novembro, ADR 0029.** O próprio ADR registra o diagnóstico: aprovar um documento
+  longo não é uma decisão. O gate virou um resumo de decisão: o que foi assumido, até
+  três riscos e só as perguntas realmente em aberto, cortadas por um agente crítico.
+  Spec e PR ainda paravam sempre.
+- **Novembro, ADR 0030.** O plano passou a desenhar um mapa de arquitetura, com as
+  peças novas, alteradas e existentes. Um mapa se lê em segundos, e no PR ele vira
+  comparação: o que foi planejado contra o que o diff mostra que foi construído.
+- **Dezembro, ADR 0001.** Os gates de spec, plano e tarefas tinham feito 106
+  perguntas nos ciclos registrados, e em nenhuma eu escolhi uma opção diferente da
+  que o autor tinha assumido. No gate de PR, 2 de 47 pontos foram respondidos com
+  "muda". Hoje só o PR para. As outras paradas continuam disponíveis para quem
+  quiser, listando o gate em `~/.claude/workflow/gates.json`.
+
+Nenhum desses passos removeu uma verificação. Todos removeram uma leitura minha que
+não mudava o resultado.
+
+## O fluxo hoje
+
+<FluxoSmartDiagram />
+
+```
+/specify → /challenge-spec → /plan → /tasks → /implement → /verify → /complete
+```
+
+As etapas de **julgamento** (specify, challenge-spec, plan, tasks, complete) rodam
+como skills do Claude Code num modelo forte. As de **execução** (implement e verify)
+rodam como workflows numa engine que inicia cada agente como uma sessão do Agent
+SDK, e os passos determinísticos entre um agente e outro rodam como comando comum.
+O estado do ciclo mora fora do repositório do projeto, e quem escreve no relatório é
+só um script (`wf-report.py`). Nenhum agente edita o relatório direto.
+
+Esse relatório tem formato fixo por um motivo: é ele que alimenta um app de macOS que
+escrevi em Flutter para acompanhar os ciclos. A linha do tempo das etapas fica à
+esquerda e a sessão da etapa selecionada à direita, com o resumo, os riscos e o mapa
+de cada gate, e o gate de PR se responde ali mesmo. Quando eu decido não ler um
+documento, o resumo continua a um clique. O app merece um post próprio.
+
+Cada etapa abaixo responde a quatro perguntas: o que produz, quem decide se passou, o
+que acontece quando falha e o que eu leio.
+
+### `/specify` e `/challenge-spec`
+
+- **Produz:** `spec.md`, com o estado atual, as regras, os critérios de aceite e o
+  que fica fora de escopo, ancorado no código existente.
+- **Quem decide:** um agente adversário, o `spec-challenger`, em opus.
+- **Se falhar:** veredito BLOQUEANTE para o fluxo, mesmo com o piloto automático.
+- **Eu leio:** nada, a não ser que o challenger bloqueie.
+
+O challenger caça critério que não dá para verificar, estado que a spec esqueceu
+(lista vazia, erro de rede, sessão expirada, usuário sem permissão, stream
+reconectando), contradição com o código e escopo escondido. Um critério como "a tela
+deve ser rápida" não sobrevive, porque lá na frente alguém vai precisar provar cada
+critério com evidência. Essa etapa substitui a minha leitura da spec por uma leitura
+adversária, que é mais chata do que eu seria.
+
+Quando o escopo é grande demais (três ou mais domínios técnicos, mais de dez
+tarefas, features que poderiam sair separadas), a spec vira fases, e cada fase é um
+ciclo.
+
+### `/plan`
+
+- **Produz:** `plan.md` e o mapa de arquitetura.
+- **Quem decide:** o autor do plano, contra o código.
+- **Se falhar:** uma lacuna que muda *o que* será entregue, e não *como*, para e me
+  pergunta.
+- **Eu leio:** o resumo e o mapa, se quiser. O gate passa sozinho.
+
+O plano não lê todos os ADRs do projeto. Cada ADR declara no frontmatter os arquivos
+que afeta, e o `adr-index.py match` entrega ao agente só os ADRs aceitos cujos globs
+casam com os arquivos que ele vai tocar. É a mesma balança aplicada ao contexto do
+agente: menos texto irrelevante na janela, menos chance de ele seguir uma decisão
+que não se aplica.
+
+Quando a mudança é estrutural (muda um contrato de API, gRPC, WebSocket ou schema,
+entra um módulo novo, passa de oito arquivos), o plano vira um *Tree of Thoughts*.
+Três planejadores trabalham isolados, cada um com uma prioridade: reaproveitar o que
+existe, minimizar risco ou maximizar testabilidade. Dois juízes pontuam os planos
+contra o código, e um sintetizador escreve o `plan.md` a partir do vencedor. As
+alternativas descartadas viram candidatas a ADR.
+
+### `/tasks`
+
+- **Produz:** tarefas ordenadas e atômicas, cada uma com seus arquivos, seus testes,
+  um nível de risco e um modelo inicial.
+- **Quem decide:** `wf_gate.py tasks-check`, um script.
+- **Se falhar:** a lista é recusada antes de qualquer código ser escrito.
+- **Eu leio:** nada.
+
+O script recusa planos que o gate seguinte não consegue aprovar por construção. Uma
+tarefa que termina com teste vermelho (o "red" do TDD isolado numa tarefa só) nunca
+passa, porque o gate exige teste verde. Um teste que nenhuma tarefa cria, ou uma
+dependência de tarefa posterior, também não. Era o tipo de coisa que eu pegava lendo
+`tasks.md`. Hoje um script pega antes.
+
+### `/implement`: a escada de modelos
+
+- **Produz:** o código, tarefa por tarefa.
+- **Quem decide:** G0 (script) e G1 (agente revisor), depois de cada tentativa.
+- **Se falhar:** retry, escalada de modelo ou parada com diagnóstico.
+- **Eu leio:** só o diagnóstico, se a tarefa travar.
+
+Cada tarefa começa no menor modelo que o tamanho e o risco permitem e só sobe quando
+falha.
+
+```
+tier0 = f(complexidade, risco)
+  S → haiku    M → sonnet    L → opus    risco alto → um degrau acima
+
+implementador @ tier ─► G0 (script) ─► G1 (revisor) ─► passou → próxima tarefa
+                           │ falhou        │ falhou
+                           └───────┬───────┘
+                 retry no mesmo tier, com os achados
+                 2 tentativas no tier ou sem progresso → sobe:
+                 restaura o checkpoint e começa limpo no próximo tier
+
+haiku → sonnet → opus → fable → bloqueado (diagnóstico)
+```
+
+**G0** é um script. Formata, roda o codegen quando a tarefa toca arquivos gerados,
+roda o analyzer nos arquivos alterados e os testes da tarefa, com uma nova tentativa
+para teste instável. Teste vermelho reprova, e não existe modelo entre o resultado
+do teste e a escada para argumentar o contrário. **G1** é o revisor de arquitetura
+da stack, lendo o diff da tarefa contra as regras do projeto, os ADRs que casam e o
+plano. Só achados `critical` e `major` reprovam. `minor` e `nit` vão para o
+relatório e nunca entram no loop.
+
+As regras da escada estão no código do workflow:
+
+- **Retry e escalada são coisas diferentes.** No retry, o mesmo modelo mantém o diff
+  e corrige os achados. Na escalada, a árvore volta ao checkpoint e o modelo seguinte
+  começa do zero, com um resumo do que o anterior errou. Herdar o diff de quem errou
+  costuma levar o próximo modelo pelo mesmo caminho.
+- **Sem progresso, sobe antes.** Retry com tantos achados bloqueantes quanto a
+  tentativa anterior sobe a escada sem esperar a segunda tentativa.
+- **Circuit breaker.** Se o mesmo achado (gate, arquivo e regra) continua aberto
+  depois de dois tiers diferentes, o run para. Dois modelos tropeçando no mesmo ponto
+  apontam para a spec ou para o plano, e pagar o terceiro não resolveria.
+- **Tetos.** Cinco tentativas por tarefa, duas por tier.
+- **Quem verifica nunca é mais fraco que quem implementa.** O G1 roda em
+  `max(opus, tier do implementador)`.
+
+O último degrau quase não é usado. Nos ciclos registrados, a escada levou uma tarefa
+de opus para fable três vezes, e nas três a tarefa fechou.
+
+Quando uma tarefa trava, três agentes em opus fazem o diagnóstico em paralelo, cada
+um por uma lente: spec, plano e ambiente. Eu recebo hipóteses ordenadas e uma ação
+recomendada, e não o log de cinco tentativas.
+
+O checkpoint é um *tree object* do git criado com um índice temporário: sem commit,
+sem branch, sem stash, e o índice real nunca é tocado. Voltar ao checkpoint reverte
+só os caminhos que mudaram desde o snapshot, então o fluxo desfaz uma tentativa
+inteira sem sujar o histórico.
+
+### `/verify`: quem decide é uma função
+
+- **Produz:** o veredito do ciclo.
+- **Quem decide:** a função `decide`, em `smart-verify.js`, a partir dos revisores e
+  do QA.
+- **Se falhar:** os achados voltam para a escada, no máximo duas rodadas.
+- **Eu leio:** nada, se passar.
+
+Com todas as tarefas verdes, um agente por revisor do perfil da stack lê o diff do
+ciclo inteiro, procurando o que nenhuma tarefa sozinha mostra. Em paralelo, um agente
+de QA passa critério por critério de aceite, com os testes e com o app rodando: no
+Flutter, pelo MCP do Dart, ele sobe o app em cada device conectado, dirige a
+interface e lê os erros de runtime. Cada critério sai como PASS, PARTIAL, FAIL ou
+UNTESTABLE.
+
+O veredito não é de nenhum dos dois agentes:
+
+```js
+if (skipG2) reasons.push('QA_SKIPPED')
+else if (!g2) reasons.push('G2_NOT_RUN')
+// …
+for (const c of g2.criteria) {
+  if (st === 'PASS') {
+    if (typeof c.evidence === 'string' && c.evidence.trim()) counts.passed++
+    else { counts.untestable++; criteriaUntestable.push(c.criterion) }
+  }
+  // …
+}
+if (counts.total === 0) reasons.push('NO_CRITERIA')
+if (counts.total > 0 && counts.passed === 0) reasons.push('NO_POSITIVE_EVIDENCE')
+// …
+status: uniq.length === 0 ? 'verified' : notRun ? 'blocked' : 'unverified'
+```
+
+`verified` só sai com a lista de motivos vazia: todos os revisores em pass, o QA em
+pass, pelo menos um critério provado, nenhum reprovado, parcial ou não testável, e
+nenhum achado bloqueante aberto. O detalhe que mais importa está no laço: um PASS sem
+evidência conta como não testável. O agente de QA não consegue aprovar um critério só
+dizendo que aprovou.
+
+Pular o QA é possível, mas o resultado é sempre `unverified`. E o veredito fica preso
+à árvore julgada: código que mudou durante a verificação vira `REVISION_CHANGED`.
+Quando falha, cada achado volta para a tarefa que tocou aquele arquivo, e achado sem
+dono vira uma tarefa nova. Elas reentram na escada mantendo o tier que já tinham
+alcançado.
+
+Essa função é o que sustenta a balança. Se o veredito fosse de um agente, eu
+precisaria ler o relatório de verificação para confiar nele.
+
+### `/complete`: o único gate humano
+
+- **Produz:** o PR, as propostas de ADR, as lições e o ciclo arquivado.
+- **Quem decide:** eu.
+- **Se falhar:** cada ponto que eu marco como "muda" vira tarefa e o ciclo volta ao
+  implement.
+- **Eu leio:** os pontos do diff que valem atenção e a comparação entre o mapa
+  planejado e o construído.
+
+É o único lugar em que o fluxo para por padrão, porque é onde se decide sobre código.
+Um agente crítico corta os candidatos e me mostra só os pontos que importam,
+ancorados em arquivo e linha. Peça construída fora do plano, ou peça planejada que
+ninguém tocou, vira ponto também. Um "muda" vira uma tarefa com risco alto,
+começando em opus.
+
+Para fechar o ciclo, o `wf_gate.py complete-check` exige `verified` para a árvore que
+está em disco. A alternativa é um override humano: um motivo e os riscos aceitos,
+confirmados num diálogo do macOS que o agente não consegue clicar. O override fica
+registrado e nunca vira `verified`. A borda conhecida está documentada no próprio
+repositório: um agente com acesso ao shell consegue escrever o arquivo do override à
+mão. Volto a isso na parte 2.
+
+Algumas paradas não são gate e sempre me perguntam: challenge BLOQUEANTE, plano que
+se mostrou inviável no meio da implementação, escada esgotada, ciclo não verificado e
+qualquer ação de git arriscada.
+
+## O que o ciclo deixa para o próximo
+
+Ler menos só funciona se o fluxo aprende com o que eu deixei de ler. O `/complete`
+alimenta quatro camadas de memória do projeto:
+
+- **Regras** em `.claude/rules/`, cada uma com os caminhos a que se aplica.
+- **ADRs**, imutáveis: decisão que mudou é substituída, e a antiga sai do contexto.
+- **Lições.** Achado que precisou de duas ou mais tentativas para fechar vira uma
+  entrada em `lessons.md`, que todas as etapas leem no ciclo seguinte.
+- **Roteamento.** O `routing-stats.py` agrega os runs por complexidade e risco e sobe
+  o modelo inicial de um balde que, com pelo menos cinco amostras, passa de primeira
+  em menos da metade.
+
+E mudanças no próprio fluxo passam por eval antes de entrar: um ciclo fechado vira um
+caso congelado, a engine reexecuta o implement com uma variante, e a nota é os testes
+do ciclo original rodando sobre o resultado.
+
+## As variações da esteira
+
+| Situação | Caminho |
+|---|---|
+| Bug de causa única | `/fix`: causa raiz, teste primeiro, correção e verificação, sem o pipeline |
+| Card do tracker | `/kickoff` puxa o card (Azure DevOps, Jira ou Linear), faz a triagem e entrega ao `/specify` |
+| Escopo grande | a spec vira fases, cada fase é um ciclo |
+| Mudança estrutural | o plano vira *Tree of Thoughts* |
+| Outra stack | um perfil em `stacks/` diz como formatar, analisar, testar, quem revisa e quem faz QA |
+| Piloto automático | `/auto` pula as confirmações entre etapas, mas não decide gate nem parada dura |
+
+Há perfis para Flutter, pacote Dart, Go, Python e Kotlin JVM. O de Flutter é o mais
+usado. Os outros têm menos quilometragem.
+
+## O que eu faria diferente
+
+Começaria com um gate só. Passei dezenas de ciclos respondendo perguntas de spec,
+plano e tarefas que nunca mudaram o resultado, e só cortei quando os números das
+respostas ficaram difíceis de ignorar. A garantia sempre esteve nos gates de código.
+
+E mediria a leitura desde o começo. Eu tinha os documentos de cada ciclo, mas não o
+quanto eu lia nem o que cada leitura mudava. Os ciclos mais antigos não têm nem o
+veredito da verificação registrado, e é por isso que os números da parte 2 começam
+depois deles.

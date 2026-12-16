@@ -366,4 +366,15 @@
     font-weight: 600;
     background: var(--color-surface-2);
   }
+
+  /* diagrama do Fluxo Smart: o rastro entra por opacidade, o ponto brilha como os acentos */
+  .fx-trail {
+    transition: opacity 200ms var(--ease-ui);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  .fx-dot {
+    filter: drop-shadow(0 0 6px var(--color-cyan));
+  }
 }
