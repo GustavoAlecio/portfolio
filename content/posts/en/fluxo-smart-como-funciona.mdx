@@ -1,0 +1,354 @@
+---
+title: "Smart Flow, part 1: Spec Driven Development without reading everything it writes"
+summary: Spec Driven Development gave the agent direction and gave me too much text to read. How the flow I use with Claude Code evolved to keep quality while moving the reading from me to code, and how each stage works today.
+publishedAt: "2026-12-16"
+category: ia
+tags:
+  - ia
+  - agents
+  - claude-code
+  - arquitetura
+draft: true
+---
+
+When AI-assisted development moved past autocomplete and became an agent writing
+whole features, one thing was missing: a place for intent. The agent got a two-line
+request, decided the rest on its own and delivered something plausible. Spec Driven
+Development (SDD) was one of the answers. Before the code comes a spec with the
+acceptance criteria, then a technical plan, then the tasks, and the agent implements
+against those documents. GitHub released spec-kit along these lines, and AWS
+launched Kiro on the same idea.
+
+The Smart Flow, the pipeline I use with Claude Code, was born from that model. And it
+ran into the problem everyone who uses SDD for a while runs into: text. Every stage
+produces a document, every document asks for approval, and the developer ends up
+reviewing markdown instead of code.
+
+This post tells how the flow evolved by looking at that balance, quality on one side
+and reading on the other, and how each stage works today. The repository is public,
+with more than 150 recorded cycles, most of them in Flutter:
+[smart-flow](https://github.com/GustavoAlecio/smart-flow). Part 2 is about the
+verification numbers and what broke.
+
+## The text didn't shrink
+
+I started out thinking the fix was to produce less text. The archived cycles say
+something else. Adding up spec, plan and tasks, the average per cycle was:
+
+| Month | Cycles | Words per cycle |
+|---|---|---|
+| October | 52 | 2,566 |
+| November | 95 | 4,171 |
+| December (through the 16th) | 14 | 3,966 |
+
+What shrank were the flow's own instructions: the stage skills added up to about
+11,300 words in the `v0` version and add up to 7,500 today. Part of that difference
+is the translation from Portuguese to English, so I don't treat the number as exact.
+The documents the agent writes for each cycle grew.
+
+And that is not a problem. Whoever reads the whole spec, plan and tasks is the
+implementing agent, the reviewer and QA, and for them detailed context is worth more.
+The cost of SDD was never in the text produced. It was in the text *I* had to read for
+the cycle to move. The flow's evolution was taking that reading away from me and
+handing it to whoever can do it better: code, when the question has a deterministic
+answer, or a reviewer agent, when it calls for judgment.
+
+## The balance
+
+Every decision in the pipeline has a judge, and the order of preference is always the
+same:
+
+1. **A script**, when the question has a deterministic answer. Did the test pass? Did
+   the analyzer complain? Did the tree change since verification started?
+2. **A reviewer agent**, when the question calls for judgment. Does this diff respect
+   the project's architecture rules? Was the acceptance criterion met in the running
+   app?
+3. **Me**, when neither can settle it, or when getting it wrong costs too much to
+   delegate.
+
+I've written here that an instruction in the prompt is a request, not a guarantee.
+Here the idea applies to the whole process: every rule that matters for quality
+leaves the prompt and becomes code, and that is what lets me read less without
+quality dropping.
+
+The second principle is to fail closed. When a judge doesn't run, returns something
+malformed or is unsure, the result is "not approved". The absence of a rejection does
+not count as an approval. Without that rule, taking the human out of the loop just
+trades review for hope.
+
+## How it got here
+
+The evolution is recorded in the repository's ADRs, and each one removed a layer of
+reading:
+
+- **October, ADR 0021.** Every stage stopped with Approve, Adjust and Reject over the
+  whole document. Spec, plan and tasks all went through my hands.
+- **November, ADR 0029.** The ADR itself records the diagnosis: approving a long
+  document is not a decision. The gate became a decision summary: what was assumed,
+  up to three risks and only the questions that were really open, cut down by a
+  critic agent. Spec and PR still always stopped.
+- **November, ADR 0030.** The plan started drawing an architecture map, with the new,
+  changed and existing pieces. A map reads in seconds, and at the PR it becomes a
+  comparison: what was planned against what the diff shows was built.
+- **December, ADR 0001.** The spec, plan and tasks gates had asked 106 questions in the
+  recorded cycles, and in none of them did I pick an option other than the one the
+  author had assumed. At the PR gate, 2 of 47 points were answered "change it". Today
+  only the PR stops. The other stops are still there for anyone who wants them, by
+  listing the gate in `~/.claude/workflow/gates.json`.
+
+None of these steps removed a check. All of them removed a reading of mine that didn't
+change the outcome.
+
+## The flow today
+
+<FluxoSmartDiagram lang="en" />
+
+```
+/specify → /challenge-spec → /plan → /tasks → /implement → /verify → /complete
+```
+
+The **judgment** stages (specify, challenge-spec, plan, tasks, complete) run as
+Claude Code skills on a strong model. The **execution** stages (implement and verify)
+run as workflows on an engine that starts each agent as an Agent SDK session, and the
+deterministic steps between one agent and the next run as plain commands. The cycle's
+state lives outside the project's repository, and only a script (`wf-report.py`)
+writes to the report. No agent edits the report directly.
+
+That report has a fixed format for a reason: it feeds a macOS app I wrote in Flutter
+to follow the cycles. The stage timeline sits on the left and the selected stage's
+session on the right, with each gate's summary, risks and map, and the PR gate is
+answered right there. When I decide not to read a document, the summary is still one
+click away. The app deserves its own post.
+
+Each stage below answers four questions: what it produces, who decides whether it
+passed, what happens when it fails and what I read.
+
+### `/specify` and `/challenge-spec`
+
+- **Produces:** `spec.md`, with the current state, the rules, the acceptance criteria
+  and what is out of scope, grounded in the existing code.
+- **Who decides:** an adversarial agent, the `spec-challenger`, on opus.
+- **If it fails:** a BLOCKING verdict stops the flow, even with the autopilot on.
+- **I read:** nothing, unless the challenger blocks.
+
+The challenger hunts for criteria that can't be verified, states the spec forgot
+(empty list, network error, expired session, user without permission, a stream
+reconnecting), contradictions with the code and hidden scope. A criterion like "the
+screen should be fast" doesn't survive, because further down the line someone will
+have to prove each criterion with evidence. This stage replaces my reading of the spec
+with an adversarial reading, which is pickier than I would be.
+
+When the scope is too big (three or more technical domains, more than ten tasks,
+features that could ship separately), the spec becomes phases, and each phase is a
+cycle.
+
+### `/plan`
+
+- **Produces:** `plan.md` and the architecture map.
+- **Who decides:** the plan's author, against the code.
+- **If it fails:** a gap that changes *what* will be delivered, not *how*, stops and
+  asks me.
+- **I read:** the summary and the map, if I want to. The gate passes on its own.
+
+The plan doesn't read every ADR in the project. Each ADR declares in its frontmatter
+the files it affects, and `adr-index.py match` hands the agent only the accepted ADRs
+whose globs match the files it is going to touch. It is the same balance applied to
+the agent's context: less irrelevant text in the window, less chance of it following
+a decision that doesn't apply.
+
+When the change is structural (an API, gRPC, WebSocket or schema contract changes, a
+new module comes in, more than eight files are touched), the plan becomes a *Tree of
+Thoughts*. Three planners work in isolation, each with one priority: reuse what
+exists, minimize risk or maximize testability. Two judges score the plans against the
+code, and a synthesizer writes `plan.md` from the winner. The discarded alternatives
+become ADR candidates.
+
+### `/tasks`
+
+- **Produces:** ordered, atomic tasks, each with its files, its tests, a risk level
+  and a starting model.
+- **Who decides:** `wf_gate.py tasks-check`, a script.
+- **If it fails:** the list is rejected before any code is written.
+- **I read:** nothing.
+
+The script rejects plans the next gate cannot approve by construction. A task that
+ends with a red test (TDD's "red" isolated in a task of its own) never passes, because
+the gate requires a green test. A test no task creates, or a dependency on a later
+task, doesn't pass either. That was the kind of thing I caught reading `tasks.md`.
+Today a script catches it first.
+
+### `/implement`: the model ladder
+
+- **Produces:** the code, task by task.
+- **Who decides:** G0 (a script) and G1 (a reviewer agent), after every attempt.
+- **If it fails:** retry, model escalation or a stop with a diagnosis.
+- **I read:** only the diagnosis, if the task gets stuck.
+
+Each task starts on the smallest model its size and risk allow and only climbs when
+it fails.
+
+```
+tier0 = f(complexity, risk)
+  S → haiku    M → sonnet    L → opus    high risk → one step up
+
+implementer @ tier ─► G0 (script) ─► G1 (reviewer) ─► passed → next task
+                         │ failed        │ failed
+                         └───────┬───────┘
+               retry on the same tier, with the findings
+               2 attempts on the tier or no progress → climb:
+               restore the checkpoint and start clean on the next tier
+
+haiku → sonnet → opus → fable → blocked (diagnosis)
+```
+
+**G0** is a script. It formats, runs codegen when the task touches generated files,
+runs the analyzer on the changed files and the task's tests, with one more attempt for
+a flaky test. A red test fails the attempt, and there is no model between the test
+result and the ladder to argue otherwise. **G1** is the stack's architecture reviewer,
+reading the task's diff against the project's rules, the matching ADRs and the plan.
+Only `critical` and `major` findings fail. `minor` and `nit` go to the report and
+never enter the loop.
+
+The ladder's rules live in the workflow's code:
+
+- **Retry and escalation are different things.** On a retry, the same model keeps the
+  diff and fixes the findings. On an escalation, the tree goes back to the checkpoint
+  and the next model starts from scratch, with a summary of what the previous one got
+  wrong. Inheriting the diff of a model that got it wrong tends to lead the next one
+  down the same path.
+- **No progress, climb sooner.** A retry with as many blocking findings as the attempt
+  before it climbs the ladder without waiting for the second attempt.
+- **Circuit breaker.** If the same finding (gate, file and rule) is still open after
+  two different tiers, the run stops. Two models tripping on the same point point to
+  the spec or the plan, and paying for a third wouldn't fix it.
+- **Caps.** Five attempts per task, two per tier.
+- **The verifier is never weaker than the implementer.** G1 runs on
+  `max(opus, implementer tier)`.
+
+The last step is barely used. In the recorded cycles, the ladder took a task from
+opus to fable three times, and all three times the task closed.
+
+When a task gets stuck, three opus agents diagnose it in parallel, each through one
+lens: spec, plan and environment. I get ranked hypotheses and a recommended action,
+not the log of five attempts.
+
+The checkpoint is a git *tree object* created with a temporary index: no commit, no
+branch, no stash, and the real index is never touched. Going back to the checkpoint
+reverts only the paths that changed since the snapshot, so the flow undoes a whole
+attempt without dirtying the history.
+
+### `/verify`: a function decides
+
+- **Produces:** the cycle's verdict.
+- **Who decides:** the `decide` function, in `smart-verify.js`, from the reviewers and
+  QA.
+- **If it fails:** the findings go back to the ladder, two rounds at most.
+- **I read:** nothing, if it passes.
+
+With every task green, one agent per reviewer in the stack profile reads the whole
+cycle's diff, looking for what no single task shows. In parallel, a QA agent goes
+through the acceptance criteria one by one, with the tests and with the app running:
+in Flutter, through the Dart MCP, it launches the app on each connected device, drives
+the interface and reads the runtime errors. Each criterion comes out as PASS, PARTIAL,
+FAIL or UNTESTABLE.
+
+The verdict belongs to neither agent:
+
+```js
+if (skipG2) reasons.push('QA_SKIPPED')
+else if (!g2) reasons.push('G2_NOT_RUN')
+// …
+for (const c of g2.criteria) {
+  if (st === 'PASS') {
+    if (typeof c.evidence === 'string' && c.evidence.trim()) counts.passed++
+    else { counts.untestable++; criteriaUntestable.push(c.criterion) }
+  }
+  // …
+}
+if (counts.total === 0) reasons.push('NO_CRITERIA')
+if (counts.total > 0 && counts.passed === 0) reasons.push('NO_POSITIVE_EVIDENCE')
+// …
+status: uniq.length === 0 ? 'verified' : notRun ? 'blocked' : 'unverified'
+```
+
+`verified` only comes out with an empty list of reasons: every reviewer at pass, QA
+at pass, at least one criterion proven, none failed, partial or untestable, and no
+open blocking finding. The detail that matters most is in the loop: a PASS without
+evidence counts as untestable. The QA agent can't approve a criterion just by saying
+it approved it.
+
+Skipping QA is possible, but the result is always `unverified`. And the verdict is
+pinned to the tree it judged: code that changed during verification becomes
+`REVISION_CHANGED`. When it fails, each finding goes back to the task that touched
+that file, and a finding with no owner becomes a new task. They re-enter the ladder
+keeping the tier they had already reached.
+
+That function is what holds the balance up. If the verdict came from an agent, I would
+have to read the verification report to trust it.
+
+### `/complete`: the only human gate
+
+- **Produces:** the PR, the proposed ADRs, the lessons and the archived cycle.
+- **Who decides:** me.
+- **If it fails:** each point I mark as "change it" becomes a task and the cycle goes
+  back to implement.
+- **I read:** the points of the diff worth a look and the comparison between the
+  planned map and the built one.
+
+It is the only place where the flow stops by default, because it is where decisions
+about code get made. A critic agent cuts the candidates down and shows me only the
+points that matter, anchored to file and line. A piece built outside the plan, or a
+planned piece nobody touched, becomes a point too. A "change it" becomes a high-risk
+task, starting on opus.
+
+To close the cycle, `wf_gate.py complete-check` requires `verified` for the tree on
+disk. The alternative is a human override: a reason and the accepted risks, confirmed
+in a macOS dialog the agent can't click. The override is recorded and never turns into
+`verified`. The known edge is documented in the repository itself: an agent with shell
+access can write the override file by hand. I come back to that in part 2.
+
+Some stops are not gates and always ask me: a BLOCKING challenge, a plan that turned
+out infeasible in the middle of implementation, an exhausted ladder, an unverified
+cycle and any risky git action.
+
+## What the cycle leaves for the next one
+
+Reading less only works if the flow learns from what I stopped reading. `/complete`
+feeds four layers of project memory:
+
+- **Rules** in `.claude/rules/`, each with the paths it applies to.
+- **ADRs**, immutable: a decision that changed is superseded, and the old one leaves
+  the context.
+- **Lessons.** A finding that took two or more attempts to close becomes an entry in
+  `lessons.md`, which every stage reads in the next cycle.
+- **Routing.** `routing-stats.py` aggregates the runs by complexity and risk and raises
+  the starting model for a bucket that, with at least five samples, passes on the
+  first try less than half the time.
+
+And changes to the flow itself go through evals before they land: a closed cycle
+becomes a frozen case, the engine replays implement with a variant, and the grade is
+the original cycle's tests running on the result.
+
+## The pipeline's variations
+
+| Situation | Path |
+|---|---|
+| Single-cause bug | `/fix`: root cause, test first, fix and verification, without the pipeline |
+| Tracker card | `/kickoff` pulls the card (Azure DevOps, Jira or Linear), triages it and hands it to `/specify` |
+| Large scope | the spec becomes phases, each phase is a cycle |
+| Structural change | the plan becomes a *Tree of Thoughts* |
+| Another stack | a profile in `stacks/` says how to format, analyze, test, who reviews and who does QA |
+| Autopilot | `/auto` skips the confirmations between stages, but decides no gate and no hard stop |
+
+There are profiles for Flutter, Dart packages, Go, Python and Kotlin JVM. Flutter's is
+the most used. The others have fewer miles on them.
+
+## What I would do differently
+
+I would start with a single gate. I spent dozens of cycles answering spec, plan and
+tasks questions that never changed the outcome, and only cut them when the answer
+numbers got hard to ignore. The guarantee was always in the code gates.
+
+And I would measure the reading from the start. I had each cycle's documents, but not
+how much I read or what each reading changed. The oldest cycles don't even have the
+verification verdict recorded, and that is why part 2's numbers start after them.

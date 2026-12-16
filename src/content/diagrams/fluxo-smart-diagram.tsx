@@ -188,6 +188,73 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
+// o português é a fonte; o inglês traduz pela própria frase, para os cenários não duplicarem
+const EN: Record<string, string> = {
+  Você: "You",
+  Código: "Code",
+  "parada dura": "hard stop",
+  "gate de PR": "PR gate",
+  "G1 revisor": "G1 reviewer",
+  "Caminho feliz": "Happy path",
+  "G0 vermelho": "G0 red",
+  "Verify reprova": "Verify fails",
+  "PR: muda": "PR: change it",
+  "A spec sai com regras e critérios de aceite, ancorada no código.": "The spec comes out with rules and acceptance criteria, grounded in the code.",
+  "Um agente adversário ataca a spec. Ela sobrevive.": "An adversarial agent attacks the spec. It survives.",
+  "Plano e mapa de arquitetura. O gate passa sozinho.": "Plan and architecture map. The gate passes on its own.",
+  "Tarefas com arquivos, testes, risco e modelo inicial.": "Tasks with files, tests, risk and a starting model.",
+  "Um script recusa tarefa que o G0 não consegue aprovar.": "A script rejects any task G0 cannot approve.",
+  "Revisores leem o diff do ciclo. O QA prova cada critério com o app rodando.": "Reviewers read the cycle's diff. QA proves each criterion with the app running.",
+  "decide() devolve verified: a lista de motivos está vazia.": "decide() returns verified: the list of reasons is empty.",
+  "ADRs, lições e roteamento são propostos.": "ADRs, lessons and routing are proposed.",
+  "A primeira pergunta do ciclo: os pontos do diff que valem atenção.": "The cycle's first question: the points of the diff worth a look.",
+  "Fecha só com verified para a árvore em disco.": "It closes only with verified for the tree on disk.",
+  "A tarefa começa no menor modelo que o tamanho e o risco permitem.": "The task starts on the smallest model its size and risk allow.",
+  "G0 é script: formato, analyzer e testes. Nenhum modelo no meio.": "G0 is a script: format, analyzer and tests. No model in between.",
+  "G1 revisa o diff contra as regras, os ADRs e o plano.": "G1 reviews the diff against the rules, the ADRs and the plan.",
+  "Tarefa pequena: começa no haiku.": "Small task: starts on haiku.",
+  "Teste vermelho. A tentativa está reprovada.": "Red test. The attempt fails.",
+  "Retry no mesmo tier: mantém o diff e corrige os achados.": "Retry on the same tier: keep the diff and fix the findings.",
+  "Reprovou de novo no haiku.": "Failed again on haiku.",
+  "Escala: o checkpoint é restaurado e o sonnet começa do zero.": "Escalate: the checkpoint is restored and sonnet starts from scratch.",
+  "Testes verdes.": "Tests green.",
+  "G1 aprova. Próxima tarefa.": "G1 approves. Next task.",
+  "Tarefa média: começa no sonnet.": "Medium task: starts on sonnet.",
+  "G0 passa.": "G0 passes.",
+  "G1 aponta um achado major numa regra de arquitetura.": "G1 reports a major finding on an architecture rule.",
+  "Depois das tentativas no sonnet, a escada sobe para opus.": "After the attempts on sonnet, the ladder climbs to opus.",
+  "O mesmo achado, no mesmo arquivo, em outro tier.": "The same finding, in the same file, on another tier.",
+  "Circuit breaker: o problema é a spec ou o plano. Três diagnósticos, e a decisão é sua.": "Circuit breaker: the problem is the spec or the plan. Three diagnoses, and the call is yours.",
+  "Tarefas implementadas.": "Tasks implemented.",
+  "G1 passa.": "G1 passes.",
+  "O QA passa critério por critério, com o app rodando.": "QA goes criterion by criterion, with the app running.",
+  "decide(): CRITERIA_FAILED. Um critério não passou.": "decide(): CRITERIA_FAILED. One criterion did not pass.",
+  "O achado volta para a tarefa que tocou o arquivo, no tier que ela já tinha.": "The finding goes back to the task that touched the file, on the tier it had reached.",
+  "Tarefa grande: começa no opus.": "Large task: starts on opus.",
+  "O implementador descobre que o plano é inviável. Parada dura.": "The implementer finds the plan infeasible. Hard stop.",
+  "Você aprova a mudança e o plano é refeito.": "You approve the change and the plan is redone.",
+  "As tarefas pendentes são refeitas.": "The pending tasks are redone.",
+  "tasks-check passa.": "tasks-check passes.",
+  "A implementação retoma das tarefas pendentes.": "Implementation resumes from the pending tasks.",
+  "Você marca um ponto do diff como muda.": "You mark a point of the diff as change it.",
+  "Ele vira a tarefa P1.1: risco alto, começa no opus.": "It becomes task P1.1: high risk, starts on opus.",
+  "Nova verificação do ciclo.": "The cycle is verified again.",
+  "verified.": "verified.",
+  "Segunda rodada do gate.": "Second round of the gate.",
+  "Os pontos agora estão ok.": "The points are fine now.",
+  "Ciclo fechado.": "Cycle closed.",
+  "Escolha um cenário para ver o ciclo andar pela esteira.": "Pick a scenario to watch the cycle move along the pipeline.",
+  "Cenários do Fluxo Smart": "Smart Flow scenarios",
+  "Esteira do Fluxo Smart em quatro raias: você, skills, engine e código. Specify, challenge-spec, plan e tasks rodam como skills; tasks-check, G0 e decide são código; implement, G1 e verify rodam na engine. O único ponto na raia do desenvolvedor é o gate de pull request, além das paradas duras.":
+    "Smart Flow pipeline in four lanes: you, skills, engine and code. Specify, challenge-spec, plan and tasks run as skills; tasks-check, G0 and decide are code; implement, G1 and verify run on the engine. The only point in the developer's lane is the pull request gate, besides the hard stops.",
+  passou: "passed",
+  "reprovou ou voltou": "failed or went back",
+  "decisão sua": "your call",
+  "rodar de novo": "run again",
+};
+
+type Lang = "pt" | "en";
+
 const EASE_IN_OUT = "cubic-bezier(0.77, 0, 0.175, 1)";
 const DWELL = 1500;
 const DWELL_FAST = 420;
@@ -252,12 +319,16 @@ function initialStatuses() {
   ) as Record<NodeId, Status>;
 }
 
-export function FluxoSmartDiagram() {
+export function FluxoSmartDiagram({ lang = "pt" }: { lang?: Lang }) {
+  const t = useCallback(
+    (text: string) => (lang === "en" ? (EN[text] ?? text) : text),
+    [lang],
+  );
   const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
   const [statuses, setStatuses] = useState(initialStatuses);
   const [trail, setTrail] = useState<Trail[]>([]);
   const [tier, setTier] = useState<Tier | null>(null);
-  const [caption, setCaption] = useState("Escolha um cenário para ver o ciclo andar pela esteira.");
+  const [caption, setCaption] = useState(t("Escolha um cenário para ver o ciclo andar pela esteira."));
   const [stepInfo, setStepInfo] = useState<{ i: number; n: number } | null>(null);
   const [finished, setFinished] = useState(false);
 
@@ -322,13 +393,13 @@ export function FluxoSmartDiagram() {
         return next;
       });
       if (step.tier) setTier(step.tier);
-      setCaption(step.text);
+      setCaption(t(step.text));
       current = step.to;
 
       await sleep(step.fast ? DWELL_FAST : DWELL);
     }
     if (alive()) setFinished(true);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -357,7 +428,7 @@ export function FluxoSmartDiagram() {
     <figure ref={rootRef} className="my-10 grid gap-4">
       <div
         role="group"
-        aria-label="Cenários do Fluxo Smart"
+        aria-label={t("Cenários do Fluxo Smart")}
         className="flex flex-wrap gap-2"
       >
         {SCENARIOS.map((s) => (
@@ -376,7 +447,7 @@ export function FluxoSmartDiagram() {
                 : "border-line-strong text-fg-3 hover:border-cyan-line hover:text-fg-2",
             )}
           >
-            {s.label}
+            {t(s.label)}
           </button>
         ))}
       </div>
@@ -386,7 +457,7 @@ export function FluxoSmartDiagram() {
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
           className="block w-full min-w-[560px]"
           role="img"
-          aria-label="Esteira do Fluxo Smart em quatro raias: você, skills, engine e código. Specify, challenge-spec, plan e tasks rodam como skills; tasks-check, G0 e decide são código; implement, G1 e verify rodam na engine. O único ponto na raia do desenvolvedor é o gate de pull request, além das paradas duras."
+          aria-label={t("Esteira do Fluxo Smart em quatro raias: você, skills, engine e código. Specify, challenge-spec, plan e tasks rodam como skills; tasks-check, G0 e decide são código; implement, G1 e verify rodam na engine. O único ponto na raia do desenvolvedor é o gate de pull request, além das paradas duras.")}
         >
           {LANES.map((lane, i) => (
             <g key={lane}>
@@ -413,7 +484,7 @@ export function FluxoSmartDiagram() {
                 textAnchor="middle"
                 className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", i === 0 ? "fill-yellow" : "fill-fg-3")}
               >
-                {lane}
+                {t(lane)}
               </text>
             </g>
           ))}
@@ -514,7 +585,7 @@ export function FluxoSmartDiagram() {
                 textAnchor="middle"
                 className="pointer-events-none fill-fg font-mono text-[13px] [paint-order:stroke] stroke-recess stroke-[3px]"
               >
-                {NODES[id].label}
+                {t(NODES[id].label)}
               </text>
             );
           })}
@@ -534,16 +605,16 @@ export function FluxoSmartDiagram() {
           {caption}
         </p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-fg-3">
-          <Legend className="border-lime" label="passou" />
-          <Legend className="border-rose" label="reprovou ou voltou" />
-          <Legend className="border-yellow bg-yellow-wash" label="decisão sua" />
+          <Legend className="border-lime" label={t("passou")} />
+          <Legend className="border-rose" label={t("reprovou ou voltou")} />
+          <Legend className="border-yellow bg-yellow-wash" label={t("decisão sua")} />
           {finished ? (
             <button
               type="button"
               onClick={() => run(scenarioId)}
               className="ml-auto font-mono text-[12.5px] text-cyan underline-offset-4 hover:underline"
             >
-              rodar de novo
+              {t("rodar de novo")}
             </button>
           ) : null}
         </div>
