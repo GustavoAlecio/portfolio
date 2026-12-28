@@ -1,0 +1,248 @@
+---
+title: "Fluxo Smart, parte 2: o que quebrou na verificação"
+summary: O verified do meu fluxo com Claude Code já aprovou ciclo com critério reprovado, sem critério nenhum e com o QA pulado. O que quebrou na verificação, como cada falha foi corrigida e a que continua aberta.
+publishedAt: "2026-12-28"
+category: ia
+tags:
+  - ia
+  - agents
+  - claude-code
+  - testes
+draft: true
+---
+
+A [parte 1](/blog/fluxo-smart-como-funciona) terminou numa função chamada `decide`.
+É ela que dá o veredito de cada ciclo do Fluxo Smart, e é por causa dela que eu não
+preciso ler o relatório de verificação para confiar nele. O que a parte 1 não conta é
+que, nas primeiras semanas, essa função não existia, e o fluxo respondia `verified`
+para ciclos que não tinham provado nada.
+
+Este post é sobre o que quebrou. Cada falha aponta para o commit ou o ADR em que foi
+corrigida, no repositório público do
+[smart-flow](https://github.com/GustavoAlecio/smart-flow). A última continua aberta.
+
+## `verified` sem prova
+
+Em 7 de novembro uma auditoria do próprio fluxo olhou para o que o `/verify` estava
+aprovando. A primeira versão decidia assim:
+
+```js
+const failing = [...g1.filter(Boolean).flatMap(blocking), ...blocking(g2)]
+// …
+if (failing.length === 0) {
+  return { status: 'verified', report, tasks, checkpoint, trace }
+}
+```
+
+`failing` é a lista de achados `critical` e `major`. Se ninguém escreveu um achado
+bloqueante, o ciclo passava. Um veredito `fail` do QA e o status de cada critério de
+aceite iam para o relatório e não entravam na conta. Com os revisores aprovando, estas
+seis respostas do QA davam no mesmo:
+
+| O que o QA devolveu, sem achado bloqueante | Antes | Hoje |
+|---|---|---|
+| Veredito `fail` | `verified` | `G2_FAIL` |
+| Critério `FAIL` | `verified` | `CRITERIA_FAILED` |
+| Critério `PARTIAL` | `verified` | `CRITERIA_FAILED` |
+| Todos os critérios `UNTESTABLE` | `verified` | `CRITERIA_UNTESTED` |
+| Nenhum critério | `verified` | `NO_CRITERIA` |
+| QA pulado | `verified` | `QA_SKIPPED` |
+
+O prompt pedia ao QA que todo critério reprovado virasse um achado `major`. Era essa
+frase que ligava os critérios ao veredito. Instrução no prompt é pedido, e aqui o
+código dependia de o pedido ser atendido.
+
+O caso do QA pulado é o mais instrutivo, porque foi escolha minha. Em 1º de outubro,
+dirigir o app pelo agente de QA estava reiniciando a sessão que hospedava o fluxo, e
+eu criei a opção `skip_g2` para deixar essa parte com um humano
+([`40ac0e1`](https://github.com/GustavoAlecio/smart-flow/commit/40ac0e14a3c126fd991b656ee8ebc0adfa9e13cd)).
+Para o resto do código não precisar saber disso, o passo pulado devolvia um veredito
+pronto: `pass`, com zero critérios. O teste que entrou no mesmo commit exigia
+`verified` no final. A suíte estava verde e protegia o defeito.
+
+A correção
+([`0f28b66`](https://github.com/GustavoAlecio/smart-flow/commit/0f28b66d5a0eb490f92767948d5ea2cb4d0be892))
+inverteu a pergunta. A função `decide` parte de uma lista de motivos para não aprovar,
+e `verified` só sai com a lista vazia e pelo menos um critério provado com evidência.
+Aquele teste passou a exigir `unverified`. O mesmo commit fechou dois caminhos em
+volta: o script de métricas gravava `verified` no fim da etapa sem olhar o resultado,
+e dava para arquivar um ciclo como completo sem uma verificação válida. Hoje o
+arquivamento recalcula o veredito a partir do relatório bruto e confere se a árvore em
+disco é a mesma que foi julgada.
+
+Isso tem um efeito nos números. Um `verified` de antes de 8 de novembro não quer dizer
+a mesma coisa que um de depois. Uma taxa de aprovação que some os dois não mede nada:
+só faz sentido contar daquela data em diante.
+
+## O modelo no meio do caminho
+
+O G0, o gate que roda formatação, analyzer e testes, sempre foi um script. Mas nas
+primeiras versões quem *rodava* o script era um agente em haiku, com a instrução de
+executar o comando e devolver o JSON campo a campo, sem interpretar. O gate era
+determinístico e o mensageiro não. Ele falhou de três jeitos:
+
+- **Omitiu campos.** O agente deixava de fora os campos opcionais do JSON. Um deles
+  era o snapshot da árvore, e a tarefa seguinte partia de um checkpoint velho sem
+  nenhum erro aparecer
+  ([`a68b467`](https://github.com/GustavoAlecio/smart-flow/commit/a68b46716186c4094ba04e9e9598905ed5fe5890)).
+- **Errou uma letra.** Com o campo obrigatório, o agente redigitou o hash da árvore
+  com um caractere trocado, e a tarefa seguinte falhou procurando um checkpoint que
+  não existia
+  ([`bbcf6da`](https://github.com/GustavoAlecio/smart-flow/commit/bbcf6dae4910a0d9f570d951536f9fef7a7aa4cd)).
+- **Desobedeceu com boa intenção.** Na escalada de modelo, um agente rodava o comando
+  que desfaz a tentativa reprovada. Ele abria o script, via alterações não commitadas
+  no diff e se recusava a apagar o que parecia ser trabalho de alguém. Das 11
+  escaladas registradas até ali, 5 terminaram em `rollback_failed`
+  ([`2b15cd7`](https://github.com/GustavoAlecio/smart-flow/commit/2b15cd742fa9f2e0d7a1e2fe97d0a936f3288a46)).
+
+As três primeiras correções foram remendos no mensageiro: tornar o campo obrigatório,
+passar o hash por arquivo, explicar no prompt que desfazer era esperado. A quarta
+tirou o mensageiro. Em dezembro o fluxo passou a rodar numa engine própria, em que o
+G0 e o rollback são comandos comuns
+([ADR 0026](https://github.com/GustavoAlecio/smart-flow/blob/main/docs/adr/0026-fluxo-smart-orquestrado-pela-engine.md),
+[`535a470`](https://github.com/GustavoAlecio/smart-flow/commit/535a4709cc1eb2b0fa137ad9524c4c332af01bf1)).
+
+O ADR mediu a troca reexecutando um ciclo já fechado:
+
+| No replay de um ciclo | Com agente | Como comando |
+|---|---|---|
+| Tempo do G0 por tentativa | 18 a 36 s | 2 a 15 s |
+| Custo do G0 por tentativa | US$ 0,06 a 0,11 | zero |
+| Duração do ciclo | cerca de 7,5 min | 5,7 min |
+
+É um ciclo só, então vale como ordem de grandeza. O ganho que me interessa nem está na
+tabela: não sobrou ninguém entre o resultado do teste e a decisão para esquecer um
+campo ou ter uma opinião.
+
+## O que falhava em silêncio
+
+Três peças que decidem modelo e plano estavam erradas sem que nenhum erro aparecesse.
+
+**O roteamento contava cada tarefa duas vezes.** O `routing-stats.py` mede com que
+frequência uma tarefa passa no modelo em que começou, e sobe o modelo inicial quando
+menos da metade passa. Só que o resultado do `/verify` repete a lista de tarefas do
+ciclo, e o script somava os dois arquivos. A cópia entrava sempre como aprovada de
+primeira. Com um implement e um verify por ciclo, uma faixa em que toda tarefa
+precisasse escalar apareceria com 50%, e a regra só age abaixo de 50%. O ajuste não
+tinha como disparar justamente onde era mais necessário
+([`3ae819c`](https://github.com/GustavoAlecio/smart-flow/commit/3ae819c7acb21d4f37f13314468a304cf790d059)).
+
+**Os juízes de plano votavam em nomes diferentes.** Nas mudanças estruturais, dois
+juízes pontuam três planos e o código soma as notas. A soma era feita pelo nome que
+cada juiz escrevia para o candidato, em texto livre. Em 9 de 27 ciclos os votos de um
+mesmo plano se dividiram entre rótulos diferentes. Hoje o juiz devolve o número do
+candidato, e nota com número inválido marca a rodada como degradada
+([`2942a32`](https://github.com/GustavoAlecio/smart-flow/commit/2942a32a87ab75a4fa891ef8c1270a09e849cf75)).
+
+**Uma regra da escada nunca disparou.** A parte 1 diz que um retry sem progresso, com
+tantos achados quanto a tentativa anterior, sobe de modelo antes de gastar a segunda
+tentativa. A regra estava no código desde a primeira versão e era inalcançável: para
+comparar com a tentativa anterior é preciso uma segunda, e na segunda o teto padrão de
+duas por modelo já mandava subir. Ela saiu em 28 de dezembro
+([`cd5d4e1`](https://github.com/GustavoAlecio/smart-flow/commit/cd5d4e15a5c5ba3cf8af21eb1346e3a645f6d15a)),
+e a parte 1 estava errada ao descrevê-la como se funcionasse.
+
+As três têm a mesma forma: o código rodava, devolvia um valor plausível e ninguém
+tinha motivo para olhar.
+
+## O teste verde que não prova nada
+
+O G0 reprova teste vermelho desde o início. Faltava a pergunta contrária: o teste novo
+falharia sem a mudança? Um agente que precisa entregar um teste verde pode escrever um
+que passa de qualquer jeito, e o gate aceitava.
+
+Desde 27 de dezembro o G0 confere
+([`b9b99af`](https://github.com/GustavoAlecio/smart-flow/commit/b9b99afd980462f3ee7cade8efd33319d7883848)).
+Depois que os testes da tarefa passam, ele devolve o código de produção ao checkpoint,
+roda só os testes novos ou alterados e restaura a árvore. Pelo menos um precisa falhar
+ali. Se todos passam no código antigo, a tentativa é reprovada. Um refactor, que por
+definição não muda comportamento, declara o motivo da isenção na tarefa.
+
+Um gate que mexe na árvore traz os próprios riscos, e a correção seguinte tratou deles
+([`816c2cc`](https://github.com/GustavoAlecio/smart-flow/commit/816c2cc54493103a45f53e87ae4ae9a80a4ae843)).
+Um teste que falha pode deixar arquivos para trás, como a imagem de diferença de um
+golden, e eles entrariam no checkpoint como trabalho da tarefa. E um processo morto no
+meio da prova deixa o código antigo no disco. Agora o que o teste escreveu é removido,
+e um marcador bloqueia qualquer G0 posterior até a árvore ser restaurada.
+
+No mesmo dia apareceu um defeito mais antigo no próprio checkpoint. O snapshot copiava
+o índice do git com data de modificação nova, e isso desarma a proteção do git contra
+edições feitas no mesmo segundo em que o índice foi gravado. Uma edição do mesmo
+tamanho, naquele segundo, parecia não ter acontecido, e sumia do diff e do rollback. A
+correção é um `-p` no `cp`
+([`8cee07e`](https://github.com/GustavoAlecio/smart-flow/commit/8cee07eac42640f2175036508ff4f5e7088b8dcb)).
+
+A prova tem limites conhecidos. Teste que nem compila no código antigo conta como
+falha, então uma tarefa que só cria arquivos ganha uma prova fraca, e a evidência
+registra isso. O gate também é recente demais para eu dizer quantas tentativas ele
+reprova.
+
+## O critério aprovado que já não existia
+
+Em 17 de dezembro o `/verify` passou a rodar em degraus: análise e testes, depois os
+revisores, depois o app no ar, depois os critérios. Cada degrau só roda se o anterior
+aceitou a árvore, e o que já passou fica em cache, para uma segunda verificação do
+mesmo código não pagar tudo de novo
+([`cd6d74b`](https://github.com/GustavoAlecio/smart-flow/commit/cd6d74b20bbc4cc5d1eb84478dbd806224d36c64)).
+
+O cache era preso à árvore do projeto, e a spec mora fora dela. Um critério editado ou
+removido depois de aprovado continuava valendo como PASS. A correção veio no mesmo
+dia: um PASS em cache só é aproveitado enquanto o texto do critério ainda estiver na
+spec
+([`321b966`](https://github.com/GustavoAlecio/smart-flow/commit/321b9668658904bf467270c3d2405526db159a2e)).
+
+O mesmo commit separou dois tipos de "o app não subiu". Celular bloqueado ou problema
+de assinatura é ambiente, e os critérios daquele device ficam como não testáveis. Erro
+de compilação é código, e volta para a escada como achado `critical`, com o arquivo e
+a linha.
+
+## O gate que voltou
+
+A parte 1 defende um único gate humano, no PR, com um número forte: 106 perguntas
+feitas nos gates de spec, plano e tarefas, e nenhuma resposta diferente da que o autor
+tinha assumido. No dia seguinte à publicação, o gate do plano voltou a parar por
+padrão
+([ADR 0031](https://github.com/GustavoAlecio/smart-flow/blob/main/docs/adr/0031-plan-gate-is-an-interactive-architecture-review.md)).
+
+O número continua certo. O que ele não media era o que deixava de ser visto. Com o
+gate passando sozinho, o mapa e as decisões do plano ficavam registrados e ninguém
+olhava para eles antes de o código existir. E o revisor do ciclo comparava o diff com
+regras gerais de arquitetura, não com o que o plano tinha decidido.
+
+O gate que voltou é outro. Em vez de perguntas sobre um documento, é uma página com o
+mapa das peças, as abordagens descartadas, as decisões e os riscos. O que eu aprovo
+ali vira contrato: na verificação, cada decisão do plano sai como cumprida, desviada
+com justificativa ou desviada sem justificativa, e a última é um achado `major`.
+
+O próprio ADR registra o risco de a aprovação virar reflexo. Se isso acontecer, a
+parada é só custo, e o passo previsto é restringi-la às mudanças estruturais.
+
+## O que continua aberto
+
+Na parte 1 deixei uma borda para explicar aqui. Um ciclo sem `verified` pode ser
+fechado por exceção: um humano informa o motivo e os riscos, e confirma num diálogo do
+macOS. O registro fica preso àquela árvore, é arquivado como `human_override` e nunca
+vira `verified`.
+
+O diálogo impede o agente de aprovar *pela ferramenta*. Não impede de escrever o
+registro. O fechamento confere se a exceção tem autor, data, motivo, riscos, o hash da
+árvore e a marca de que veio do diálogo, e tudo isso são campos de um JSON que um
+agente com acesso ao shell consegue preencher à mão. A
+[documentação do fluxo](https://github.com/GustavoAlecio/smart-flow/blob/main/docs/smart-flow.md#gates)
+diz isso com todas as letras.
+
+Fechar essa borda exige uma prova que o agente não consiga produzir, e com o mesmo
+usuário do sistema operacional dos dois lados nenhum campo a mais no JSON resolve. Por
+enquanto o diálogo serve contra atalho e acidente. Contra um agente decidido a forjar,
+não serve.
+
+## O que eu faria diferente
+
+Começaria os testes do veredito pelos casos que não podem passar. A escada tinha
+testes desde os primeiros dias, mas a verificação só ganhou uma suíte de "isto nunca é
+`verified`" depois da auditoria. Até lá, o único teste sobre pular o QA confirmava a
+resposta errada.
+
+E desconfiaria mais cedo do que nunca reclama. Uma regra que nunca dispara, um ajuste
+que nunca sugere nada e um gate que nunca reprova têm a mesma aparência de um sistema
+saudável. O que os separa é um caso feito para falhar, rodado de propósito.
