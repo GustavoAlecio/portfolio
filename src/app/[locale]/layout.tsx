@@ -25,7 +25,7 @@ const inter = Inter({
   display: "swap",
 });
 
-/** Pixel só em h1/h2 e na marca; corpo e títulos de card ficam em Inter. */
+/** Pixel só em h1/h2 de interface e na marca; cards e artigos ficam em Inter. */
 const pixelify = Pixelify_Sans({
   subsets: ["latin", "latin-ext"],
   weight: ["400", "500"],
