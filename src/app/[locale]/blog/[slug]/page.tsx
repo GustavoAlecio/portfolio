@@ -66,8 +66,8 @@ export default async function PostPage({
       <div className="reading-progress" aria-hidden />
       <Container className="pt-6 pb-[62px]">
         <div className="px-corners px-frame mb-10">
-          <div className="px-corners aspect-160/40">
-            <PixelCover seed={slug} category={post.data.category} />
+          <div className="px-corners aspect-160/48">
+            <PixelCover slug={slug} category={post.data.category} />
           </div>
         </div>
         <div className="grid items-start gap-11 lg:grid-cols-[minmax(0,1fr)_216px]">
