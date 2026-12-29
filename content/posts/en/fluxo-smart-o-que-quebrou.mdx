@@ -1,0 +1,291 @@
+---
+title: "Smart Flow, part 2: what broke in verification"
+summary: The verified of my Claude Code flow used to accept cycles with a failed criterion, with no criteria at all and with QA skipped. What broke in verification, how each failure was fixed and the one that is still open.
+publishedAt: "2026-12-29"
+category: ia
+tags:
+  - ia
+  - agents
+  - claude-code
+  - testes
+draft: false
+---
+
+In [part 1](/en/blog/fluxo-smart-como-funciona) I showed the `decide` function, which
+gives the `/verify` verdict in every Smart Flow cycle. It is the reason I don't have to
+read the verification report to trust it. What part 1 doesn't tell is that, in the
+first weeks, that function didn't exist, and the flow answered `verified` for cycles
+that hadn't proven anything.
+
+This post is about what broke. Each failure points to the commit or the ADR where it
+was fixed, in the public
+[smart-flow](https://github.com/GustavoAlecio/smart-flow) repository. The last one is
+still open.
+
+## `verified` without proof
+
+On November 7 an audit of the flow itself looked at what `/verify` was approving. The
+first version decided like this:
+
+```js
+const failing = [...g1.filter(Boolean).flatMap(blocking), ...blocking(g2)]
+// …
+if (failing.length === 0) {
+  return { status: 'verified', report, tasks, checkpoint, trace }
+}
+```
+
+`failing` is the list of `critical` and `major` findings. If nobody wrote a blocking
+finding, the cycle passed. A `fail` verdict from QA and the status of each acceptance
+criterion went into the report and didn't count. With the reviewers approving, these
+six answers from QA all led to the same place:
+
+| What QA returned, with no blocking finding | Before | Today |
+|---|---|---|
+| `fail` verdict | `verified` | `G2_FAIL` |
+| `FAIL` criterion | `verified` | `CRITERIA_FAILED` |
+| `PARTIAL` criterion | `verified` | `CRITERIA_FAILED` |
+| Every criterion `UNTESTABLE` | `verified` | `CRITERIA_UNTESTED` |
+| No criteria | `verified` | `NO_CRITERIA` |
+| QA skipped | `verified` | `QA_SKIPPED` |
+
+The prompt asked QA to turn every failed criterion into a `major` finding. That
+sentence was what tied the criteria to the verdict. An instruction in the prompt is a
+request, and here the code depended on the request being honored.
+
+The skipped QA case is the most instructive, because it was my choice. On October 1,
+driving the app from the QA agent was restarting the session that hosted the flow, and
+I created the `skip_g2` option to leave that part to a human
+([`40ac0e1`](https://github.com/GustavoAlecio/smart-flow/commit/40ac0e14a3c126fd991b656ee8ebc0adfa9e13cd)).
+So that the rest of the code didn't need to know, the skipped step returned a
+ready-made verdict: `pass`, with zero criteria. The test that landed in the same commit
+required `verified` at the end. The suite was green and it was protecting the defect.
+
+The fix
+([`0f28b66`](https://github.com/GustavoAlecio/smart-flow/commit/0f28b66d5a0eb490f92767948d5ea2cb4d0be892))
+turned the question around. The `decide` function starts from a list of reasons not to
+approve, and `verified` only comes out with that list empty and at least one criterion
+proven with evidence. That test now requires `unverified`. The same commit closed two
+paths around it: the metrics script wrote `verified` at the end of the stage without
+looking at the result, and a cycle could be archived as completed without a valid
+verification. Today archiving derives the verdict again from the raw report and checks
+that the tree on disk is the one that was judged.
+
+This has an effect on the numbers. A `verified` from before November 8 doesn't mean the
+same as one from after it. An approval rate that adds the two up measures nothing: it
+only makes sense to count from that date on.
+
+I went to my own records to measure the problem: 178 archived cycles, in 9 projects,
+from October 1 to December 28. Of the 21 that ended `verified` before the fix, only 5
+had every criterion proven. In 11 there was a `PARTIAL` or `UNTESTABLE` criterion, and
+in 5 QA approved without listing any criteria. That doesn't prove the code was wrong,
+only that `verified` didn't guarantee what it said.
+
+## The model in the middle
+
+G0, the gate that runs formatting, the analyzer and the tests, was always a script. But
+in the first versions the one *running* the script was a haiku agent, told to execute
+the command and return the JSON field by field, without interpreting it. The gate was
+deterministic and the messenger wasn't. It failed in three ways:
+
+- **It left fields out.** The agent dropped the optional fields of the JSON. One of them
+  was the snapshot of the tree, and the next task started from a stale checkpoint with
+  no error showing up
+  ([`a68b467`](https://github.com/GustavoAlecio/smart-flow/commit/a68b46716186c4094ba04e9e9598905ed5fe5890)).
+- **It got one character wrong.** With the field now required, the agent retyped the
+  tree hash with one wrong character, and the next task failed looking for a checkpoint
+  that didn't exist
+  ([`bbcf6da`](https://github.com/GustavoAlecio/smart-flow/commit/bbcf6dae4910a0d9f570d951536f9fef7a7aa4cd)).
+- **It disobeyed with good intentions.** When escalating to another model, an agent ran
+  the command that undoes the rejected attempt. It opened the script, saw uncommitted
+  changes in the diff and refused to erase what looked like someone's work. Of the 11
+  escalations recorded up to then, 5 ended in `rollback_failed`
+  ([`2b15cd7`](https://github.com/GustavoAlecio/smart-flow/commit/2b15cd742fa9f2e0d7a1e2fe97d0a936f3288a46)).
+
+The first three fixes were patches on the messenger: make the field required, pass the
+hash through a file, explain in the prompt that undoing was expected. The fourth
+removed the messenger. In December the flow moved to an engine of its own, where G0 and
+the rollback are plain commands
+([ADR 0026](https://github.com/GustavoAlecio/smart-flow/blob/main/docs/adr/0026-fluxo-smart-orquestrado-pela-engine.md),
+[`535a470`](https://github.com/GustavoAlecio/smart-flow/commit/535a4709cc1eb2b0fa137ad9524c4c332af01bf1)).
+
+The ADR measured the change by replaying a cycle that was already closed:
+
+| In the replay of one cycle | With an agent | As a command |
+|---|---|---|
+| G0 time per attempt | 18 to 36 s | 2 to 15 s |
+| G0 cost per attempt | US$ 0.06 to 0.11 | zero |
+| Cycle duration | about 7.5 min | 5.7 min |
+
+It is a single cycle, so take it as an order of magnitude, and the replay of that time
+had a defect I get to further down. The gain I care about isn't even in the table:
+there is nobody left between the test result and the decision to forget a field or have
+an opinion.
+
+## What failed in silence
+
+Three pieces that decide models and plans were wrong without any error showing up.
+
+**Routing counted every task twice.** `routing-stats.py` measures how often a task
+passes on the model it started on, and raises the starting model when less than half
+pass. But the `/verify` result repeats the cycle's task list, and the script added up
+both files. The copy always counted as passed on the first model. With one implement
+and one verify per cycle, a bucket where every task had to escalate would show up at
+50%, and the rule only acts below 50%. The adjustment had no way to fire exactly where
+it was needed most
+([`3ae819c`](https://github.com/GustavoAlecio/smart-flow/commit/3ae819c7acb21d4f37f13314468a304cf790d059)).
+
+**The plan judges voted for different names.** On structural changes, two judges score
+three plans and the code adds up the scores. The sum went by the name each judge wrote
+for the candidate, in free text. In 9 of 27 cycles the votes for the same plan were
+split across different labels. Today the judge returns the candidate's number, and a
+score with an invalid number marks the round as degraded
+([`2942a32`](https://github.com/GustavoAlecio/smart-flow/commit/2942a32a87ab75a4fa891ef8c1270a09e849cf75)).
+
+**One rule of the ladder never fired.** Part 1 says that a retry with no progress, with
+as many findings as the previous attempt, moves up a model before spending the second
+attempt. The rule had been in the code since the first version and was unreachable:
+comparing with the previous attempt takes a second one, and at the second one the
+default cap of two per model already moved it up. It was removed on December 28
+([`cd5d4e1`](https://github.com/GustavoAlecio/smart-flow/commit/cd5d4e15a5c5ba3cf8af21eb1346e3a645f6d15a)),
+and part 1 was wrong to describe it as if it worked.
+
+All three have the same shape: the code ran, returned a plausible value and nobody had a
+reason to look.
+
+## The failure that wasn't the model's
+
+The ladder moves up a model when an attempt is rejected. That assumes the rejection says
+something about the model, and on December 28 three fixes dealt with cases where it
+didn't:
+
+- **Haiku without permission.** The SDK resolved `haiku` to Haiku 4.5, which has no auto
+  permission mode. The session silently opened in the default mode, almost everything
+  the agent tried to write or run was denied, and the task escalated as if the model had
+  failed. Now the default is a haiku with auto mode, and a session that opens in a mode
+  other than the one requested is stopped instead of judged
+  ([`1d01eae`](https://github.com/GustavoAlecio/smart-flow/commit/1d01eae8fe20e08752a90cc6eb23e95906dea2da)).
+- **The reviewer that approved and was thrown away.** When auto mode gave no verdict on
+  a call, the SDK flagged the whole turn as an error, even with the answer delivered.
+  The runner threw the answer out. A G1 that had passed became `g1_failed_to_run` and
+  paid for three diagnoses on top
+  ([`cb4352e`](https://github.com/GustavoAlecio/smart-flow/commit/cb4352e2179ede498b7d77e40855e00bffcc65f6)).
+- **The manual stop.** A run I interrupted was recorded as an agent that failed, and the
+  routing statistics held that against the model. Today it ends as `stopped`, and
+  neither a stop nor a broken gate counts, unless the task had already escalated before
+  ([`fb214a4`](https://github.com/GustavoAlecio/smart-flow/commit/fb214a4371af4b46974ba58b116bbfe1848989a9)).
+
+The first case leaves a trace. An escalation caused by missing permission was recorded
+just like any other, and the fix doesn't rewrite the past. Haiku's rate in the old
+records mixes the two.
+
+The yardstick was off too. Changes to the flow go through a replay of closed cycles, and
+it ran in a worktree of the project itself, where the agent could find the accepted
+solution in the git history. It also ran with permissions wide open, not with the
+production ones, so a problem like haiku's wouldn't show up there. Now each case runs in
+a repository of its own, with a single commit and the real permissions
+([`eca7402`](https://github.com/GustavoAlecio/smart-flow/commit/eca74029951003200b7599535ea9178ecadea564)).
+
+## The green test that proves nothing
+
+G0 has rejected red tests from the start. The opposite question was missing: would the
+new test fail without the change? An agent that has to deliver a green test can write
+one that passes either way, and the gate accepted it.
+
+Since December 27, G0 checks
+([`b9b99af`](https://github.com/GustavoAlecio/smart-flow/commit/b9b99afd980462f3ee7cade8efd33319d7883848)).
+Once the task's tests pass, it puts the production code back to the checkpoint, runs
+only the new or changed tests and restores the tree. At least one has to fail there. If
+they all pass on the old code, the attempt is rejected. A refactor, which by definition
+doesn't change behavior, declares the reason for its exemption in the task.
+
+A gate that touches the tree brings its own risks, and the next fix dealt with them
+([`816c2cc`](https://github.com/GustavoAlecio/smart-flow/commit/816c2cc54493103a45f53e87ae4ae9a80a4ae843)).
+A failing test can leave files behind, like a golden's diff image, and they would enter
+the checkpoint as the task's work. And a process killed in the middle of the proof
+leaves the old code on disk. Now whatever the test wrote is removed, and a marker blocks
+any later G0 until the tree is restored.
+
+On the same day an older defect turned up in the checkpoint itself. The snapshot copied
+the git index with a new modification time, which disarms git's protection against edits
+made in the same second the index was written. An edit of the same size, in that second,
+looked like it hadn't happened, and vanished from the diff and the rollback. The fix is
+a `-p` on the `cp`
+([`8cee07e`](https://github.com/GustavoAlecio/smart-flow/commit/8cee07eac42640f2175036508ff4f5e7088b8dcb)).
+
+The proof has known limits. A test that doesn't even compile on the old code counts as a
+failure, so a task that only creates files gets a weak proof, and the evidence says so.
+The gate is also too recent for me to say how many attempts it rejects.
+
+## The approved criterion that no longer existed
+
+On December 17, `/verify` started running in steps: analysis and tests, then the
+reviewers, then the app up, then the criteria. Each step only runs if the previous one
+accepted the tree, and what already passed is cached, so that a second verification of
+the same code doesn't pay for everything again
+([`cd6d74b`](https://github.com/GustavoAlecio/smart-flow/commit/cd6d74b20bbc4cc5d1eb84478dbd806224d36c64)).
+
+The cache was tied to the project's tree, and the spec lives outside it. A criterion
+edited or removed after being approved still counted as PASS. The fix came the same day:
+a cached PASS is only used while the criterion's text is still in the spec
+([`321b966`](https://github.com/GustavoAlecio/smart-flow/commit/321b9668658904bf467270c3d2405526db159a2e)).
+
+The same commit separated two kinds of "the app didn't start". A locked phone or a
+signing problem is the environment, and that device's criteria come back as untestable.
+A compile error is code, and goes back to the ladder as a `critical` finding, with the
+file and the line.
+
+## The gate that came back
+
+Part 1 argues for a single human gate, at the PR, with a strong number: 106 questions
+asked at the spec, plan and tasks gates, and not one answer different from what the
+author had assumed. The day after it was published, the plan gate went back to stopping
+by default
+([ADR 0031](https://github.com/GustavoAlecio/smart-flow/blob/main/docs/adr/0031-plan-gate-is-an-interactive-architecture-review.md)).
+
+The number is still right. What it didn't measure was what stopped being seen. With the
+gate passing on its own, the plan's map and decisions were recorded and nobody looked at
+them before the code existed. And the cycle's reviewer compared the diff with general
+architecture rules, not with what the plan had decided.
+
+The gate that came back is a different one. Instead of questions about a document, it is
+a page with the map of the pieces, the discarded approaches, the decisions and the
+risks. What I approve there becomes a contract: in verification, each decision of the
+plan comes out as followed, deviated from with a justification or deviated from without
+one, and the last is a `major` finding. In the other direction, the implementer now
+stops when the plan itself goes against a project rule or an accepted ADR
+([`f5b95d7`](https://github.com/GustavoAlecio/smart-flow/commit/f5b95d778a856f3fc8e2d268febbf779f49d05f8)).
+
+The ADR itself records the risk of approval becoming a reflex. If that happens, the stop
+is only a cost, and the planned step is to restrict it to structural changes.
+
+## What is still open
+
+In part 1 I left an edge to explain here. A cycle without `verified` can be closed by
+exception: a human gives the reason and the risks, and confirms in a macOS dialog. The
+record is pinned to that tree, is archived as `human_override` and never turns into
+`verified`.
+
+It is not a rare path. Since the fix, 93 of 114 cycles closed with `verified`. The
+other 21 (18%) closed by exception, 12 of them over an untested criterion.
+
+The dialog keeps the agent from approving *through the tool*. It doesn't keep it from
+writing the record. Closing checks that the exception has an author, a date, a reason,
+risks, the tree hash and the mark that it came from the dialog, and all of those are
+fields of a JSON file that an agent with shell access can fill in by hand. The
+[flow's documentation](https://github.com/GustavoAlecio/smart-flow/blob/main/docs/smart-flow.md#gates)
+says so in plain words.
+
+Closing that edge takes a proof the agent can't produce, and with the same operating
+system user on both sides, no extra field in the JSON solves it. For now the dialog
+works against shortcuts and accidents. Against an agent set on forging it, it doesn't.
+
+## What I would do differently
+
+I would start the verdict's tests with the cases that can't pass. The ladder had tests
+from the first days, but verification only got a suite of "this is never `verified`"
+after the audit. Until then, the only test about skipping QA confirmed the wrong answer.
+
+And I would be suspicious sooner of what never complains. A rule that never fires, an
+adjustment that never suggests anything and a gate that never rejects all look the same
+as a healthy system. What tells them apart is a case made to fail, run on purpose.
