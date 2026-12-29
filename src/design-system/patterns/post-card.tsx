@@ -25,7 +25,7 @@ export function PostCard({
     >
       <div className="px-corners flex flex-col bg-surface">
         <div className="aspect-160/64 border-b-2 border-(--cat)">
-          <PixelCover seed={post.slug} category={data.category} />
+          <PixelCover slug={post.slug} category={data.category} />
         </div>
         <div className="flex flex-col gap-[10px] px-[22px] pt-5 pb-[22px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
