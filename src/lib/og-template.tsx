@@ -82,7 +82,8 @@ export function ogTemplate({
             fontFamily: "display",
             fontSize: title.length > 75 ? 45 : title.length > 52 ? 50 : 58,
             lineHeight: 1.15,
-            letterSpacing: "0.02em",
+            letterSpacing: "-0.015em",
+            fontWeight: 600,
             color: "#ecebff",
           }}
         >

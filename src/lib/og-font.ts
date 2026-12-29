@@ -29,9 +29,9 @@ async function loadGoogleFont(
 /** Papéis tipográficos do template; o Satori casa `fontFamily` pelo nome registrado. */
 export type OgRole = "display" | "label" | "body";
 
-/** As mesmas faces do site. */
+/** O título usa a fonte dos cards, não a pixel: na prévia, que aparece reduzida, a pixel perde leitura. */
 const FACES: Record<OgRole, [string, number]> = {
-  display: ["Pixelify Sans", 500],
+  display: ["Inter", 600],
   label: ["VT323", 400],
   body: ["Inter", 400],
 };
@@ -46,7 +46,7 @@ export async function loadOgFonts(text: Record<OgRole, string>) {
       const [family, weight] = FACES[role];
       const data = await loadGoogleFont(family, weight, text[role]);
       return data
-        ? { name: role, data, style: "normal" as const, weight: weight as 400 | 500 | 700 }
+        ? { name: role, data, style: "normal" as const, weight: weight as 400 | 600 }
         : null;
     }),
   );
