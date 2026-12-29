@@ -1,6 +1,6 @@
 ---
 title: "Fluxo Smart, parte 2: o que quebrou na verificação"
-summary: O verified do meu fluxo com Claude Code já aprovou ciclo com critério reprovado, sem critério nenhum e com o QA pulado. O que quebrou na verificação, como cada falha foi corrigida e a que continua aberta.
+summary: O verified do meu fluxo com Claude Code aceitava ciclo com critério reprovado, sem critério nenhum e com o QA pulado. O que quebrou na verificação, como cada falha foi corrigida e a que continua aberta.
 publishedAt: "2026-12-29"
 category: ia
 tags:
@@ -73,6 +73,12 @@ disco é a mesma que foi julgada.
 Isso tem um efeito nos números. Um `verified` de antes de 8 de novembro não quer dizer
 a mesma coisa que um de depois. Uma taxa de aprovação que some os dois não mede nada:
 só faz sentido contar daquela data em diante.
+
+Fui contar o tamanho do problema nos meus registros: 178 ciclos arquivados, em 9
+projetos, de 1º de outubro a 28 de dezembro. Dos 21 que terminaram `verified` antes da
+correção, só 5 tinham todos os critérios provados. Em 11 havia critério `PARTIAL` ou
+`UNTESTABLE`, e em 5 o QA aprovou sem listar critério nenhum. Isso não prova que o
+código estava errado, só que o `verified` não garantia o que dizia.
 
 ## O modelo no meio do caminho
 
@@ -261,6 +267,9 @@ Na parte 1 deixei uma borda para explicar aqui. Um ciclo sem `verified` pode ser
 fechado por exceção: um humano informa o motivo e os riscos, e confirma num diálogo do
 macOS. O registro fica preso àquela árvore, é arquivado como `human_override` e nunca
 vira `verified`.
+
+Não é um caminho raro. Desde a correção, 93 de 114 ciclos fecharam com `verified`. Os
+outros 21 (18%) fecharam por exceção, 12 deles por critério não testado.
 
 O diálogo impede o agente de aprovar *pela ferramenta*. Não impede de escrever o
 registro. O fechamento confere se a exceção tem autor, data, motivo, riscos, o hash da

@@ -1,6 +1,6 @@
 ---
 title: "Smart Flow, part 2: what broke in verification"
-summary: The verified of my Claude Code flow has approved cycles with a failed criterion, with no criteria at all and with QA skipped. What broke in verification, how each failure was fixed and the one that is still open.
+summary: The verified of my Claude Code flow used to accept cycles with a failed criterion, with no criteria at all and with QA skipped. What broke in verification, how each failure was fixed and the one that is still open.
 publishedAt: "2026-12-29"
 category: ia
 tags:
@@ -74,6 +74,12 @@ that the tree on disk is the one that was judged.
 This has an effect on the numbers. A `verified` from before November 8 doesn't mean the
 same as one from after it. An approval rate that adds the two up measures nothing: it
 only makes sense to count from that date on.
+
+I went to my own records to measure the problem: 178 archived cycles, in 9 projects,
+from October 1 to December 28. Of the 21 that ended `verified` before the fix, only 5
+had every criterion proven. In 11 there was a `PARTIAL` or `UNTESTABLE` criterion, and
+in 5 QA approved without listing any criteria. That doesn't prove the code was wrong,
+only that `verified` didn't guarantee what it said.
 
 ## The model in the middle
 
@@ -259,6 +265,9 @@ In part 1 I left an edge to explain here. A cycle without `verified` can be clos
 exception: a human gives the reason and the risks, and confirms in a macOS dialog. The
 record is pinned to that tree, is archived as `human_override` and never turns into
 `verified`.
+
+It is not a rare path. Since the fix, 93 of 114 cycles closed with `verified`. The
+other 21 (18%) closed by exception, 12 of them over an untested criterion.
 
 The dialog keeps the agent from approving *through the tool*. It doesn't keep it from
 writing the record. Closing checks that the exception has an author, a date, a reason,
