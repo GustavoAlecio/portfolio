@@ -1,7 +1,7 @@
 ---
 title: "Fluxo Smart, parte 2: o que quebrou na verificação"
 summary: O verified do meu fluxo com Claude Code já aprovou ciclo com critério reprovado, sem critério nenhum e com o QA pulado. O que quebrou na verificação, como cada falha foi corrigida e a que continua aberta.
-publishedAt: "2026-12-28"
+publishedAt: "2026-12-29"
 category: ia
 tags:
   - ia
@@ -110,7 +110,8 @@ O ADR mediu a troca reexecutando um ciclo já fechado:
 | Custo do G0 por tentativa | US$ 0,06 a 0,11 | zero |
 | Duração do ciclo | cerca de 7,5 min | 5,7 min |
 
-É um ciclo só, então vale como ordem de grandeza. O ganho que me interessa nem está na
+É um ciclo só, então vale como ordem de grandeza, e o replay daquela época tinha um
+defeito que conto mais adiante. O ganho que me interessa nem está na
 tabela: não sobrou ninguém entre o resultado do teste e a decisão para esquecer um
 campo ou ter uma opinião.
 
@@ -145,6 +146,40 @@ e a parte 1 estava errada ao descrevê-la como se funcionasse.
 As três têm a mesma forma: o código rodava, devolvia um valor plausível e ninguém
 tinha motivo para olhar.
 
+## A falha que não era do modelo
+
+A escada sobe de modelo quando uma tentativa reprova. Isso supõe que a reprovação diz
+algo sobre o modelo, e em 28 de dezembro três correções trataram de casos em que não
+dizia:
+
+- **O haiku sem permissão.** O SDK resolvia `haiku` para o Haiku 4.5, que não tem o
+  modo automático de permissões. A sessão abria no modo padrão sem avisar, quase tudo
+  que o agente tentava escrever ou executar era negado, e a tarefa escalava como se o
+  modelo tivesse falhado. Agora o padrão é um haiku com modo automático, e uma sessão
+  que abre num modo diferente do pedido é parada em vez de julgada
+  ([`1d01eae`](https://github.com/GustavoAlecio/smart-flow/commit/1d01eae8fe20e08752a90cc6eb23e95906dea2da)).
+- **O revisor que aprovou e foi descartado.** Quando o modo automático não dava
+  veredito sobre uma chamada, o SDK marcava o turno inteiro como erro, mesmo com a
+  resposta entregue. O runner jogava a resposta fora. Um G1 que tinha aprovado virou
+  `g1_failed_to_run` e ainda pagou três diagnósticos
+  ([`cb4352e`](https://github.com/GustavoAlecio/smart-flow/commit/cb4352e2179ede498b7d77e40855e00bffcc65f6)).
+- **A parada manual.** Um run interrompido por mim era registrado como agente que
+  falhou, e a estatística de roteamento contava isso contra o modelo. Hoje ele termina
+  como `stopped`, e nem parada nem gate quebrado entram na conta, a não ser que a
+  tarefa já tivesse escalado antes
+  ([`fb214a4`](https://github.com/GustavoAlecio/smart-flow/commit/fb214a4371af4b46974ba58b116bbfe1848989a9)).
+
+O primeiro caso deixa rastro. A escalada por falta de permissão foi gravada igual a
+qualquer outra, e a correção não reescreve o passado. A taxa do haiku nos registros
+antigos mistura as duas coisas.
+
+A régua também estava torta. Mudanças no fluxo passam por um replay de ciclos
+fechados, e ele rodava numa worktree do próprio projeto, em que o agente podia achar a
+solução aceita no histórico do git. Rodava também com as permissões liberadas, e não
+com as de produção, então um problema como o do haiku não apareceria ali. Agora cada
+caso roda num repositório próprio, com um commit só e as permissões de verdade
+([`eca7402`](https://github.com/GustavoAlecio/smart-flow/commit/eca74029951003200b7599535ea9178ecadea564)).
+
 ## O teste verde que não prova nada
 
 O G0 reprova teste vermelho desde o início. Faltava a pergunta contrária: o teste novo
@@ -177,7 +212,7 @@ falha, então uma tarefa que só cria arquivos ganha uma prova fraca, e a evidê
 registra isso. O gate também é recente demais para eu dizer quantas tentativas ele
 reprova.
 
-## O critério aprovado que já não existia
+## O cache que guardava demais
 
 Em 17 de dezembro o `/verify` passou a rodar em degraus: análise e testes, depois os
 revisores, depois o app no ar, depois os critérios. Cada degrau só roda se o anterior
@@ -191,7 +226,15 @@ dia: um PASS em cache só é aproveitado enquanto o texto do critério ainda est
 spec
 ([`321b966`](https://github.com/GustavoAlecio/smart-flow/commit/321b9668658904bf467270c3d2405526db159a2e)).
 
-O mesmo commit separou dois tipos de "o app não subiu". Celular bloqueado ou problema
+O mesmo cache guardava o comando que sobe o app, e esse comando podia levar valores de
+`--dart-define` copiados do `launch.json`. Se um deles fosse uma chave de API, ela
+ficava em texto puro no arquivo. Desde 28 de dezembro o agente
+devolve só o nome da configuração, um script a expande na hora de subir o app, e
+comando com valor embutido é usado mas não vai para o cache. Os que já estavam lá são
+descartados na leitura
+([`b106e0e`](https://github.com/GustavoAlecio/smart-flow/commit/b106e0e1837f75fea91a2566aac559e554f76566)).
+
+A correção do critério também separou dois tipos de "o app não subiu". Celular bloqueado ou problema
 de assinatura é ambiente, e os critérios daquele device ficam como não testáveis. Erro
 de compilação é código, e volta para a escada como achado `critical`, com o arquivo e
 a linha.
@@ -212,7 +255,10 @@ regras gerais de arquitetura, não com o que o plano tinha decidido.
 O gate que voltou é outro. Em vez de perguntas sobre um documento, é uma página com o
 mapa das peças, as abordagens descartadas, as decisões e os riscos. O que eu aprovo
 ali vira contrato: na verificação, cada decisão do plano sai como cumprida, desviada
-com justificativa ou desviada sem justificativa, e a última é um achado `major`.
+com justificativa ou desviada sem justificativa, e a última é um achado `major`. No
+sentido contrário, o implementador agora para quando o próprio plano contraria uma
+regra do projeto ou um ADR aceito
+([`f5b95d7`](https://github.com/GustavoAlecio/smart-flow/commit/f5b95d778a856f3fc8e2d268febbf779f49d05f8)).
 
 O próprio ADR registra o risco de a aprovação virar reflexo. Se isso acontecer, a
 parada é só custo, e o passo previsto é restringi-la às mudanças estruturais.
