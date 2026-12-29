@@ -2,6 +2,7 @@
 title: "Fluxo Smart, parte 1: Spec Driven Development sem ler tudo o que ele escreve"
 summary: Spec Driven Development deu rumo ao agente e me deu texto demais para ler. Como o fluxo que uso com Claude Code evoluiu para manter a qualidade passando a leitura de mim para o código, e como cada etapa funciona hoje.
 publishedAt: "2026-12-16"
+updatedAt: "2026-12-29"
 category: ia
 tags:
   - ia
@@ -10,6 +11,15 @@ tags:
   - arquitetura
 draft: false
 ---
+
+> **Atualização, 29 de dezembro de 2026.** O fluxo mudou desde este
+> texto, principalmente em dois pontos. O PR não é mais o único gate humano: no dia seguinte à publicação, o gate do plano voltou a
+> parar por padrão
+> ([ADR 0031](https://github.com/GustavoAlecio/smart-flow/blob/main/docs/adr/0031-plan-gate-is-an-interactive-architecture-review.md)).
+> E a regra "sem progresso, sobe antes" nunca disparou e saiu do código
+> ([`cd5d4e1`](https://github.com/GustavoAlecio/smart-flow/commit/cd5d4e15a5c5ba3cf8af21eb1346e3a645f6d15a)). O texto e o
+> diagrama abaixo mostram o fluxo de 16 de dezembro. Os motivos estão na
+> [parte 2](/blog/fluxo-smart-o-que-quebrou).
 
 Quando o desenvolvimento assistido por IA saiu do autocomplete e virou agente
 escrevendo feature inteira, faltou uma coisa: um lugar para a intenção. O agente
