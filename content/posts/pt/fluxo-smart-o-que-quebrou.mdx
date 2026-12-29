@@ -212,7 +212,7 @@ falha, então uma tarefa que só cria arquivos ganha uma prova fraca, e a evidê
 registra isso. O gate também é recente demais para eu dizer quantas tentativas ele
 reprova.
 
-## O cache que guardava demais
+## O critério aprovado que já não existia
 
 Em 17 de dezembro o `/verify` passou a rodar em degraus: análise e testes, depois os
 revisores, depois o app no ar, depois os critérios. Cada degrau só roda se o anterior
@@ -226,15 +226,7 @@ dia: um PASS em cache só é aproveitado enquanto o texto do critério ainda est
 spec
 ([`321b966`](https://github.com/GustavoAlecio/smart-flow/commit/321b9668658904bf467270c3d2405526db159a2e)).
 
-O mesmo cache guardava o comando que sobe o app, e esse comando podia levar valores de
-`--dart-define` copiados do `launch.json`. Se um deles fosse uma chave de API, ela
-ficava em texto puro no arquivo. Desde 28 de dezembro o agente
-devolve só o nome da configuração, um script a expande na hora de subir o app, e
-comando com valor embutido é usado mas não vai para o cache. Os que já estavam lá são
-descartados na leitura
-([`b106e0e`](https://github.com/GustavoAlecio/smart-flow/commit/b106e0e1837f75fea91a2566aac559e554f76566)).
-
-A correção do critério também separou dois tipos de "o app não subiu". Celular bloqueado ou problema
+O mesmo commit separou dois tipos de "o app não subiu". Celular bloqueado ou problema
 de assinatura é ambiente, e os critérios daquele device ficam como não testáveis. Erro
 de compilação é código, e volta para a escada como achado `critical`, com o arquivo e
 a linha.
