@@ -134,22 +134,30 @@ export class PixelCanvas {
     }
   }
 
-  /** PNG de 8 bits com paleta, um pixel da cena por pixel da imagem. */
-  toPng() {
+  /**
+   * PNG de 8 bits com paleta. O navegador amplia sozinho com `pixelated`; quem
+   * não sabe fazer isso, como a imagem de compartilhamento, pede já ampliado.
+   */
+  toPng(scale = 1) {
+    const width = W * scale;
+    const height = H * scale;
     const colors = [...new Set(this.px)];
     if (colors.length > 256) throw new Error("capa com mais de 256 cores não cabe na paleta");
     const index = new Map(colors.map((color, i) => [color, i]));
 
     const header = Buffer.alloc(13);
-    header.writeUInt32BE(W, 0);
-    header.writeUInt32BE(H, 4);
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
     header.set([8, 3, 0, 0, 0], 8);
 
     // cada linha começa com o byte do filtro: 0, sem filtro
-    const rows = Buffer.alloc((W + 1) * H);
-    this.px.forEach((color, i) => {
-      rows[Math.floor(i / W) * (W + 1) + 1 + (i % W)] = index.get(color)!;
-    });
+    const rows = Buffer.alloc((width + 1) * height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const color = this.get(Math.floor(x / scale), Math.floor(y / scale));
+        rows[y * (width + 1) + 1 + x] = index.get(color)!;
+      }
+    }
 
     return Buffer.concat([
       Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),

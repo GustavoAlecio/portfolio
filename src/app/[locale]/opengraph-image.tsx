@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getTranslations } from "next-intl/server";
+import { drawSkyline } from "@/design-system/components/cover-scenes";
 import type { Locale } from "@/i18n/routing";
 import { loadOgFonts } from "@/lib/og-font";
 import { ogContentType, ogSize, ogTemplate } from "@/lib/og-template";
@@ -27,7 +28,7 @@ export default async function OpengraphImage({
   });
 
   return new ImageResponse(
-    ogTemplate({ title, footer, tone: "flutter" }),
+    ogTemplate({ title, footer, tone: "flutter", cover: drawSkyline() }),
     { ...size, fonts },
   );
 }

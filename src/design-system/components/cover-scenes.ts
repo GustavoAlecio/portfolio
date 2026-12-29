@@ -636,6 +636,32 @@ const gauge: Scene = (c) => {
   c.rect(34, 55, 93, 2, "#0d0b1a");
 };
 
+/** A cidade do topo da home, para a imagem de compartilhamento do site. */
+const skyline: Scene = (c) => {
+  c.gradient(["#0b0a1a", "#1d1240", "#3a1456", "#7a1f78", "#ff3fa4"]);
+  stars(c, 40, 34);
+  c.disc(118, 30, 13, "#ffd9f0");
+  c.disc(113, 27, 2, "#e8a8d4");
+  c.disc(122, 35, 3, "#e8a8d4");
+  const row = (min: number, range: number, step: number, fill: string, lights: string[]) => {
+    for (let i = 0, x = -2; x < W; i++) {
+      const w = step + ((i * 5) % 7);
+      const y = H - min - ((i * i * 11 + i * 17) % range);
+      c.rect(x, y, w, H - y, fill);
+      if (i % 4 === 1) c.rect(x + (w >> 1), y - 5, 1, 5, fill);
+      for (let wy = y + 2; wy < H; wy += 3) {
+        for (let wx = x + 2; wx < x + w - 1; wx += 2) {
+          const n = (wx * 31 + wy * 17 + wx * wy) % 11;
+          if (n < lights.length) c.set(wx, wy, lights[n]);
+        }
+      }
+      x += w + (i % 3);
+    }
+  };
+  row(20, 17, 9, "#2a1250", ["#5a2a9c", "#5a2a9c"]);
+  row(8, 19, 11, "#0a0814", [CYAN, YELLOW, MAGENTA, VIOLET]);
+};
+
 const BY_SLUG: Record<string, Scene> = {
   "live-activity-flutter-do-zero": construction,
   "live-activity-leilao-ao-vivo": brokenAuction,
@@ -659,5 +685,11 @@ const BY_CATEGORY: Record<PostFrontmatter["category"], Scene> = {
 export function drawCover(slug: string, category: PostFrontmatter["category"]) {
   const canvas = new PixelCanvas();
   (BY_SLUG[slug] ?? BY_CATEGORY[category])(canvas);
+  return canvas;
+}
+
+export function drawSkyline() {
+  const canvas = new PixelCanvas();
+  skyline(canvas);
   return canvas;
 }

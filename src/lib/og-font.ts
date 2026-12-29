@@ -31,8 +31,8 @@ export type OgRole = "display" | "label" | "body";
 
 /** As mesmas faces do site. */
 const FACES: Record<OgRole, [string, number]> = {
-  display: ["Bricolage Grotesque", 700],
-  label: ["JetBrains Mono", 500],
+  display: ["Pixelify Sans", 500],
+  label: ["VT323", 400],
   body: ["Inter", 400],
 };
 

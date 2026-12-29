@@ -1,30 +1,41 @@
 import type { ReactElement } from "react";
+import type { PostFrontmatter } from "@/content/schema";
+import type { PixelCanvas } from "@/design-system/components/pixel-canvas";
 
 /**
  * Satori implementa um subconjunto de CSS: só flexbox, sem gap em alguns casos,
- * sem variável CSS. Por isso os valores aqui são literais, e não tokens.
+ * sem variável CSS. Por isso os valores aqui são literais, e não tokens: são os
+ * mesmos acentos do globals.css.
  */
-const TONE = {
-  flutter: "#0b7c69",
-  arquitetura: "#7c3aed",
-  performance: "#a16207",
-  seguranca: "#a81d4f",
-  infra: "#52525b",
-  ia: "#3f8f1f",
-} as const;
+const TONE: Record<PostFrontmatter["category"], string> = {
+  flutter: "#3cf2ff",
+  arquitetura: "#ff3fa4",
+  performance: "#9b85ff",
+  seguranca: "#ff5470",
+  infra: "#ffe14d",
+  ia: "#9dff6b",
+};
+
+/** 8x: múltiplo inteiro, para todo pixel da cena sair do mesmo tamanho. */
+const SCALE = 8;
+/** As linhas 8 a 56 da cena, o mesmo corte da página do artigo. */
+const COVER_HEIGHT = 48 * SCALE;
 
 export function ogTemplate({
   title,
   eyebrow,
   footer,
+  cover,
   tone = "infra",
 }: {
   title: string;
   eyebrow?: string;
   footer: string;
-  tone?: keyof typeof TONE;
+  cover: PixelCanvas;
+  tone?: PostFrontmatter["category"];
 }): ReactElement {
   const accent = TONE[tone];
+  const src = `data:image/png;base64,${cover.toPng(SCALE).toString("base64")}`;
 
   return (
     <div
@@ -33,66 +44,69 @@ export function ogTemplate({
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
-        backgroundColor: "#f6f6f7",
-        // a mesma aurora do site, achatada em duas manchas
-        backgroundImage:
-          "radial-gradient(50% 45% at 12% 0%, rgba(14,148,128,0.16), transparent 70%)," +
-          "radial-gradient(45% 40% at 90% 8%, rgba(124,58,237,0.14), transparent 72%)",
-        padding: "72px 80px",
+        backgroundColor: "#110e22",
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        {eyebrow ? (
-          <div
-            style={{
-              display: "flex",
-              fontFamily: "label",
-              fontSize: 24,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              color: accent,
-              marginBottom: 28,
-            }}
-          >
-            {eyebrow}
-          </div>
-        ) : null}
+      <div
+        style={{
+          display: "flex",
+          position: "relative",
+          width: "100%",
+          height: COVER_HEIGHT,
+          overflow: "hidden",
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- Satori só conhece <img> */}
+        <img
+          src={src}
+          alt=""
+          width={160 * SCALE}
+          height={64 * SCALE}
+          style={{ position: "absolute", left: -5 * SCALE, top: -8 * SCALE }}
+        />
+      </div>
+      <div style={{ display: "flex", width: "100%", height: 8, backgroundColor: accent }} />
+
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flexGrow: 1,
+          justifyContent: "center",
+          padding: "0 56px",
+        }}
+      >
         <div
           style={{
             display: "flex",
             fontFamily: "display",
-            fontSize: title.length > 62 ? 62 : 76,
-            lineHeight: 1.08,
-            letterSpacing: "-0.035em",
-            fontWeight: 700,
-            color: "#18181b",
+            fontSize: title.length > 75 ? 45 : title.length > 52 ? 50 : 58,
+            lineHeight: 1.15,
+            letterSpacing: "0.02em",
+            color: "#ecebff",
           }}
         >
           {title}
         </div>
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <div
-          style={{
-            display: "flex",
-            width: 12,
-            height: 12,
-            borderRadius: 12,
-            backgroundColor: accent,
-            marginRight: 16,
-          }}
-        />
-        <div
-          style={{
-            display: "flex",
-            fontFamily: "body",
-            fontSize: 26,
-            color: "#52525b",
-          }}
-        >
-          {footer}
+        <div style={{ display: "flex", alignItems: "center", marginTop: 20 }}>
+          {eyebrow ? (
+            <div
+              style={{
+                display: "flex",
+                padding: "2px 14px",
+                marginRight: 20,
+                border: `2px solid ${accent}`,
+                fontFamily: "label",
+                fontSize: 32,
+                color: accent,
+              }}
+            >
+              {eyebrow}
+            </div>
+          ) : null}
+          <div style={{ display: "flex", fontFamily: "body", fontSize: 26, color: "#b9b6e0" }}>
+            {footer}
+          </div>
         </div>
       </div>
     </div>
