@@ -71,7 +71,7 @@ export default async function PostPage({
           </div>
         </div>
         <div className="grid items-start gap-11 lg:grid-cols-[minmax(0,1fr)_216px]">
-          <article>
+          <article className="min-w-0">
             <header className="mb-[30px] border-b border-line-strong pb-[30px]">
               <div className="mb-4 flex flex-wrap items-center gap-3">
                 <CategoryTag category={post.data.category}>

@@ -348,6 +348,11 @@
     display: grid;
     gap: 9px;
   }
+  /* item de grid não encolhe abaixo do conteúdo: sem isto, linha longa de código
+     alarga a página no celular em vez de rolar dentro do bloco */
+  .prose figure > * {
+    min-width: 0;
+  }
   .prose figcaption {
     font-size: 13px;
     color: var(--color-fg-3);
@@ -357,6 +362,12 @@
     border-collapse: collapse;
     font-size: 15px;
     margin: 22px 0;
+  }
+  @media (max-width: 640px) {
+    .prose table {
+      display: block;
+      overflow-x: auto;
+    }
   }
   .prose :is(th, td) {
     text-align: left;
